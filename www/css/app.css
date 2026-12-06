@@ -532,3 +532,16 @@ mark { background: var(--primary-2); color: inherit; border-radius: 4px; padding
 .hp svg { width: 100%; height: 76px; }
 .hp small { color: var(--muted); }
 .hp.on { border-color: var(--primary-ink); background: var(--primary-3); }
+
+/* course picker */
+.combo { position: relative; }
+.combo .input { padding-right: 48px; }
+.combo-btn { position: absolute; right: 6px; top: 6px; width: 36px; height: 34px; border-radius: 12px; display: grid; place-items: center; color: var(--primary-ink); background: var(--card); border: 0; transition: transform .2s; }
+.combo.open .combo-btn { transform: rotate(180deg); }
+.combo-list { margin-top: 6px; border-radius: var(--r-sm); border: 1.5px solid var(--line); background: var(--card); padding: 6px; display: flex; flex-direction: column; gap: 2px; max-height: 230px; overflow-y: auto; box-shadow: var(--shadow, 0 6px 18px rgba(0,0,0,.08)); }
+.combo-list[hidden] { display: none; }
+.combo-opt { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 10px; border-radius: 10px; background: none; border: 0; color: inherit; font: inherit; }
+.combo-opt:active { background: var(--card-2); }
+.combo-opt i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.combo-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo-empty { padding: 10px; color: var(--muted); font-size: 13px; }

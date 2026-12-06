@@ -4,6 +4,7 @@ import { t, fmtDate, fmtTime, weekdayShort } from '../i18n.js';
 import { esc, uid, dkey } from '../utils.js';
 import { on, rerender, openSheet, closeSheet, sheetHead, confirmDialog, toast, formData, fieldError, field, input, select, empty } from '../ui.js';
 import { thumbsHTML, hydrateThumbs, addAttachments, attachCtx } from '../attach.js';
+import { courseInput } from '../combo.js';
 import { courseOptions, courseColorByKey, isComplete, sessionsOf } from '../data.js';
 import { sessionLine } from './schedule.js';
 
@@ -47,9 +48,8 @@ export function openNoteForm(n = {}) {
   attachCtx.ids = [...rec.files]; attachCtx.added = [];
   let saved = false;
   const el = openSheet(`${sheetHead(isNew ? t('note.add') : t('note.edit'))}<form novalidate>
-    <datalist id="course-dl2">${courseOptions().map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</datalist>
     ${field(t('note.title') + ' *', input('title', rec.title, `placeholder="${esc(t('note.titlePh'))}" ${isNew ? 'autofocus' : ''}`))}
-    <div class="field-row">${field(t('asg.course'), input('course', rec.course, 'list="course-dl2"'))}${field(t('note.category'), select('category', CATS.map((c) => ({ value: c, label: t('note.cat.' + c) })), rec.category))}</div>
+    <div class="field-row">${field(t('asg.course'), courseInput('course', rec.course))}${field(t('note.category'), select('category', CATS.map((c) => ({ value: c, label: t('note.cat.' + c) })), rec.category))}</div>
     ${field(t('note.body'), `<textarea class="input" name="body" style="min-height:200px" placeholder="${esc(t('note.bodyPh'))}">${esc(rec.body)}</textarea>`)}
     <div class="field"><label>${t('asg.files')}</label><div id="att"></div><div class="row wrap" style="margin-top:8px"><button type="button" class="btn sm" data-src="camera">📷 ${t('file.camera')}</button><button type="button" class="btn sm" data-src="image">🖼️ ${t('file.photo')}</button><button type="button" class="btn sm" data-src="any">📎 ${t('file.file')}</button></div></div>
     <div class="sheet-actions">${isNew ? '' : `<button type="button" class="btn danger" data-act="note.delete" data-id="${rec.id}">${t('common.delete')}</button>`}<button class="btn primary">${t('common.save')}</button></div></form>`,

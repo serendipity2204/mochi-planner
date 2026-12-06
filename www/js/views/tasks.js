@@ -4,6 +4,7 @@ import { store, commit, delFile } from '../store.js';
 import { t, fmtTime, fmtDate, relDay, fmtDuration, fmtCountdown } from '../i18n.js';
 import { esc, uid, dkey, addDays, parseDate, daysBetween } from '../utils.js';
 import { on, go, rerender, openSheet, closeSheet, sheetHead, confirmDialog, toast, formData, fieldError, field, input, select, empty, celebrate, tap, topSheet } from '../ui.js';
+import { courseInput } from '../combo.js';
 import { sortedAssignments, assignmentProgress, assignmentStatus, isComplete, urgency, dueAt, courseOptions, courseColorByKey, sortedExams, examAt, examDaysLeft, examPlanProgress, sortedTodos } from '../data.js';
 import { thumbsHTML, hydrateThumbs, addAttachments, attachCtx } from '../attach.js';
 import { voiceParse } from '../voice.js';
@@ -13,7 +14,6 @@ import { remindLabel } from './schedule.js';
 const S = () => store.state;
 const st = { tab: 'asg', filter: 'active', course: '', showDone: false };
 
-const courseDatalist = () => `<datalist id="course-dl">${courseOptions().map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</datalist>`;
 const statusLabel = (s) => t('status.' + s);
 
 export function render(params = {}) {
@@ -65,9 +65,9 @@ export function openAsgForm(a = {}) {
   const remindOpts = [{ value: '', label: t('remind.default') + ` (${remindLabel(S().settings.notif.assignmentLead)})` }, ...[60, 180, 360, 720, 1440, 2880, 4320, 10080].map((m) => ({ value: m, label: t('remind.before', { t: remindLabel(m) }) }))];
   const el = openSheet(`${sheetHead(isNew ? t('asg.add') : t('asg.edit'))}
     ${rec._heard ? `<div class="badge" style="margin-bottom:10px">🎤 “${esc(rec._heard)}”</div>` : ''}
-    <form novalidate>${courseDatalist()}
+    <form novalidate>
       ${field(t('asg.title') + ' *', input('title', rec.title, `placeholder="${esc(t('asg.titlePh'))}" autofocus`))}
-      ${field(t('asg.course'), input('course', rec.course, `list="course-dl" placeholder="${esc(t('asg.coursePh'))}"`))}
+      ${field(t('asg.course'), courseInput('course', rec.course, `placeholder="${esc(t('asg.coursePh'))}"`))}
       <div class="field-row">${field(t('asg.dueDate') + ' *', input('dueDate', rec.dueDate || dkey(addDays(new Date(), 7)), 'type="date"'))}${field(t('asg.dueTime'), input('dueTime', rec.dueTime || '23:59', 'type="time"'))}</div>
       ${field(t('asg.desc'), `<textarea class="input" name="desc" placeholder="${esc(t('asg.descPh'))}">${esc(rec.desc)}</textarea>`)}
       <div class="field"><label>${t('asg.subtasks')}</label><div id="subs">${subs.map(subRow).join('')}</div>
@@ -183,8 +183,8 @@ export function openExamForm(e = {}) {
   const dayChoices = [14, 7, 5, 3, 2, 1];
   const el = openSheet(`${sheetHead(isNew ? t('exam.add') : t('exam.edit'))}
     ${rec._heard ? `<div class="badge" style="margin-bottom:10px">🎤 “${esc(rec._heard)}”</div>` : ''}
-    <form novalidate>${courseDatalist()}
-      ${field(t('exam.course') + ' *', input('course', rec.course, `list="course-dl" placeholder="${esc(t('exam.coursePh'))}" autofocus`))}
+    <form novalidate>
+      ${field(t('exam.course') + ' *', courseInput('course', rec.course, `placeholder="${esc(t('exam.coursePh'))}" autofocus`))}
       <div class="field-row">${field(t('exam.date') + ' *', input('date', rec.date || dkey(addDays(new Date(), 14)), 'type="date"'))}${field(t('exam.time'), input('time', rec.time || '09:00', 'type="time"'))}</div>
       ${field(t('exam.location'), input('location', rec.location, `placeholder="${esc(t('exam.locationPh'))}"`))}
       ${field(t('exam.goalHours'), input('goalHours', rec.goalHours, 'type="number" min="0" step="1" placeholder="10"'))}
