@@ -9,7 +9,7 @@ import { sortedAssignments, assignmentProgress, assignmentStatus, isComplete, ur
 import { thumbsHTML, hydrateThumbs, addAttachments, attachCtx } from '../attach.js';
 import { voiceParse } from '../voice.js';
 import { reschedule } from '../reminders.js';
-import { remindLabel } from './schedule.js';
+import { leadPicker, leadsOf, readLeads } from '../leads.js';
 
 const S = () => store.state;
 const st = { tab: 'asg', filter: 'active', course: '', showDone: false };
@@ -62,7 +62,6 @@ export function openAsgForm(a = {}) {
   attachCtx.ids = [...(rec.files || [])]; attachCtx.added = [];
   let saved = false;
   const subRow = (s) => `<div class="row" data-sid="${s.id}" style="margin-bottom:6px"><input class="input grow" data-sub value="${esc(s.title)}" placeholder="${esc(t('asg.subPh'))}"><button type="button" class="icon-btn" data-delsub>✕</button></div>`;
-  const remindOpts = [{ value: '', label: t('remind.default') + ` (${remindLabel(S().settings.notif.assignmentLead)})` }, ...[60, 180, 360, 720, 1440, 2880, 4320, 10080].map((m) => ({ value: m, label: t('remind.before', { t: remindLabel(m) }) }))];
   const el = openSheet(`${sheetHead(isNew ? t('asg.add') : t('asg.edit'))}
     ${rec._heard ? `<div class="badge" style="margin-bottom:10px">🎤 “${esc(rec._heard)}”</div>` : ''}
     <form novalidate>
@@ -72,7 +71,7 @@ export function openAsgForm(a = {}) {
       ${field(t('asg.desc'), `<textarea class="input" name="desc" placeholder="${esc(t('asg.descPh'))}">${esc(rec.desc)}</textarea>`)}
       <div class="field"><label>${t('asg.subtasks')}</label><div id="subs">${subs.map(subRow).join('')}</div>
         <div class="row wrap"><button type="button" class="btn sm" id="add-sub">＋ ${t('asg.addSub')}</button><button type="button" class="btn sm ghost" id="tpl-sub">✨ ${t('asg.template')}</button></div></div>
-      ${field(t('asg.remind'), select('remind', remindOpts, rec.remind ?? ''))}
+      <div class="field"><label>${t('asg.remind')} <span class="tiny muted">${t('remind.pickHint')}</span></label>${leadPicker('assignment', leadsOf(rec, 'assignment'), { none: true })}</div>
       <div class="field"><label>${t('asg.files')}</label><div id="att"></div>
         <div class="row wrap" style="margin-top:8px"><button type="button" class="btn sm" data-src="camera">📷 ${t('file.camera')}</button><button type="button" class="btn sm" data-src="image">🖼️ ${t('file.photo')}</button><button type="button" class="btn sm" data-src="any">📎 ${t('file.file')}</button></div></div>
       ${field(t('asg.notes'), `<textarea class="input" name="notes" placeholder="${esc(t('asg.notesPh'))}">${esc(rec.notes)}</textarea>`)}
@@ -94,7 +93,7 @@ export function openAsgForm(a = {}) {
     if (!v.dueDate) return fieldError(f, 'dueDate', t('err.required'));
     subsBox.querySelectorAll('[data-sid]').forEach((row) => { const s = subs.find((x) => x.id === row.dataset.sid); if (s) s.title = row.querySelector('input').value.trim(); });
     const finalSubs = subs.filter((s) => s.title);
-    const out = { ...rec, ...v, remind: v.remind === '' ? null : Number(v.remind), subtasks: finalSubs, files: [...attachCtx.ids], id: rec.id || uid() };
+    const out = { ...rec, ...v, remind: null, reminds: readLeads(el.querySelector('.lead-pick')), subtasks: finalSubs, files: [...attachCtx.ids], id: rec.id || uid() };
     delete out._heard;
     if (isNew) { out.createdAt = Date.now(); S().assignments.push(out); } else Object.assign(S().assignments.find((x) => x.id === rec.id), out);
     saved = true;
@@ -259,7 +258,7 @@ function todoList() {
       <button class="btn sm ghost" style="margin-top:8px" data-act="todo.clearDone">${t('todo.clearDone')}</button></details>` : ''}`;
 }
 const todoItem = (x) => `<div class="item ${x.done ? 'done' : ''}"><button class="check round ${x.done ? 'on' : ''}" data-act="todo.toggle" data-id="${x.id}" aria-label="${t('common.done')}">✓</button>
-  <button class="grow" style="text-align:left" data-act="todo.edit" data-id="${x.id}"><div class="title">${esc(x.title)}</div><div class="sub"><span class="pri-${x.priority}">●</span> ${t('pri.' + x.priority)}${x.due ? ' · ' + relDay(x.due) : ''}</div></button></div>`;
+  <button class="grow" style="text-align:left" data-act="todo.edit" data-id="${x.id}"><div class="title">${esc(x.title)}</div><div class="sub"><span class="pri-${x.priority}">●</span> ${t('pri.' + x.priority)}${x.due ? ' · ' + relDay(x.due) + (x.time ? ' ' + fmtTime(x.time) : '') : ''}</div></button></div>`;
 
 export function openTodoForm(x = {}) {
   const isNew = !x.id;
@@ -267,12 +266,15 @@ export function openTodoForm(x = {}) {
   const el = openSheet(`${sheetHead(isNew ? t('todo.add') : t('todo.edit'))}
     ${x._heard ? `<div class="badge" style="margin-bottom:10px">🎤 “${esc(x._heard)}”</div>` : ''}
     <form novalidate>${field(t('todo.title') + ' *', input('title', x.title, 'autofocus'))}
-    <div class="field-row">${field(t('todo.priority'), select('priority', pri, x.priority || 'med'))}${field(t('todo.due'), input('due', x.due || '', 'type="date"'))}</div>
+    ${field(t('todo.priority'), select('priority', pri, x.priority || 'med'))}
+    <div class="field-row">${field(t('todo.due'), input('due', x.due || '', 'type="date"'))}${field(t('todo.time'), input('time', x.time || '', 'type="time"'))}</div>
+    <div class="field"><label>${t('todo.remind')} <span class="tiny muted">${t('remind.pickHint')}</span></label>${leadPicker('todo', leadsOf(x, 'todo'), { none: true })}<div class="tiny muted" style="margin-top:6px">${t('todo.remindHint')}</div></div>
     <div class="sheet-actions">${isNew ? '' : `<button type="button" class="btn danger" data-act="todo.delete" data-id="${x.id}">${t('common.delete')}</button>`}<button class="btn primary">${t('common.save')}</button></div></form>`);
   el.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = formData(e.target);
     if (!v.title) return fieldError(e.target, 'title', t('err.required'));
+    v.reminds = readLeads(el.querySelector('.lead-pick'));
     if (isNew) S().todos.push({ id: uid(), done: false, createdAt: Date.now(), ...v });
     else Object.assign(S().todos.find((y) => y.id === x.id), v);
     commit('todo'); reschedule(); closeSheet(); toast(t('common.saved')); rerender();

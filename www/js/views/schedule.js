@@ -7,11 +7,11 @@ import { semesterWeek, classesOn, findConflicts, courseColor, eventsOn, sessions
 import { parseTimetableText } from '../parse.js';
 import { voiceParse } from '../voice.js';
 import { reschedule } from '../reminders.js';
+import { leadPicker, leadsOf, leadsText, readLeads } from '../leads.js';
 
 const st = { view: null, date: dkey() };
 const S = () => store.state;
 
-const reminderOpts = () => [{ value: '', label: t('remind.default') }, { value: -1, label: t('remind.none') }, ...[0, 5, 10, 15, 30, 60, 120, 180, 1440].map((m) => ({ value: m, label: t('remind.before', { t: remindLabel(m) }) }))];
 /** "第 5 周" / "期中假" … for a date ('' when no semester is set or outside it) */
 export function weekLabel(date) {
   const w = semesterWeek(date);
@@ -165,7 +165,7 @@ export function openCourseForm(course = {}, opts = {}) {
         <button type="button" class="btn block sm" id="add-sess">＋ ${t('course.addSession')}</button></div>
       <div class="field-row">${field(t('course.startDate'), input('startDate', c.startDate || '', 'type="date"'))}${field(t('course.endDate'), input('endDate', c.endDate || '', 'type="date"'))}</div>
       <div class="tiny muted" style="margin:-6px 0 12px">${t('course.repeatHint')}</div>
-      ${field(t('course.remind'), select('remind', reminderOpts(), c.remind ?? ''))}
+      <div class="field"><label>${t('course.remind')} <span class="tiny muted">${t('remind.pickHint')}</span></label>${leadPicker('class', leadsOf(c, 'class'), { none: true })}</div>
       <div class="field"><label>${t('course.color')}</label><div class="row wrap" id="swatches">${swatches}</div></div>
       <div class="sheet-actions">${isNew ? '' : `<button type="button" class="btn danger" data-act="course.delete" data-id="${c.id}">${t('common.delete')}</button>`}<button class="btn primary" type="submit">${t('common.save')}</button></div>
     </form>`);
@@ -208,7 +208,7 @@ export function openCourseForm(course = {}, opts = {}) {
     }
     if (v.startDate && v.endDate && v.endDate < v.startDate) return fieldError(f, 'endDate', t('err.endAfterStart'));
     v.code = v.code.toUpperCase();
-    v.remind = v.remind === '' ? null : Number(v.remind);
+    v.reminds = readLeads(el.querySelector('.lead-pick')); v.remind = null;
     const rec = normalizeCourse({ ...c, ...v, sessions, color: color || c.color || nextColor(v.code || v.name), id: c.id || uid() });
     delete rec._heard;
     const conflicts = findConflicts(rec);
@@ -240,7 +240,7 @@ function openCourse(id) {
     <div class="set-group">
       ${row('👩‍🏫', t('course.lecturer'), c.lecturer)}
       ${row('📅', t('course.period'), c.startDate || c.endDate ? `${c.startDate ? fmtDate(c.startDate) : '…'} → ${c.endDate ? fmtDate(c.endDate) : '…'}` : t('course.everyWeek'))}
-      ${row('⏰', t('course.remind'), c.remind == null ? t('remind.default') + ` (${remindLabel(S().settings.notif.classLead)})` : c.remind < 0 ? t('remind.none') : remindLabel(c.remind))}
+      ${row('⏰', t('course.remind'), leadsText(leadsOf(c, 'class')))}
       ${row('📚', t('nav.tasks'), t('course.related', { a: related.length, e: exams.length }))}
     </div>
     <div class="sheet-actions"><button class="btn danger" data-act="course.delete" data-id="${c.id}">${t('common.delete')}</button><button class="btn" data-act="asg.addFor" data-course="${esc(c.code || c.name)}">＋ ${t('asg.short')}</button><button class="btn primary" data-act="course.edit" data-id="${c.id}">${t('common.edit')}</button></div>`);

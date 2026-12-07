@@ -9,6 +9,7 @@ import { fileSync, MAX_FILE } from '../filesync.js';
 import * as push from '../push.js';
 import { notifPermission, notifyNow, playSound, SOUNDS, saveFile, isNative } from '../native.js';
 import { reschedule, buildReminders } from '../reminders.js';
+import { leadPicker, defLeads, setLeadSaver } from '../leads.js';
 import { SECTION_IDS } from './home.js';
 import { setupPin, verifyPinCancellable } from '../lock.js';
 import { avatarHTML } from './me.js';
@@ -29,7 +30,9 @@ const btnRow = (ic, label, act, sub = '', extra = '') => `<button class="set-row
 const sw = (path, val) => toggle(`data-set="${path}" data-type="bool"`, val);
 const sel = (path, opts, val, type = 'str') => select('', opts, val, `data-set="${path}" data-type="${type}"`);
 const group = (title, rows) => `${title ? `<div class="set-group-title">${title}</div>` : ''}<div class="set-group">${rows.join('')}</div>`;
-const leadOpts = (list) => list.map((m) => ({ value: m, label: m < 60 ? t('unit.min', { n: m }) : m % 1440 === 0 ? t('unit.day', { n: m / 1440 }) : t('unit.hour', { n: m / 60 }) }));
+const LEAD_KEY = { class: 'classLeads', assignment: 'assignmentLeads', todo: 'todoLeads' };
+const leadRow = (ic, label, kind) => `<div class="set-row"><span class="ic">${ic}</span><span class="label">${t(label)}<small>${t('remind.pickHint')}</small></span></div><div style="padding:0 16px 12px">${leadPicker(kind, defLeads(kind), { setKey: LEAD_KEY[kind] })}</div>`;
+setLeadSaver((key, leads) => { set().notif[key] = leads; commit('settings'); reschedule(); });
 
 function semesterGroup() {
   const sem = set().semester, n = Math.max(1, Number(sem.weeks) || 14);
@@ -180,8 +183,9 @@ const BUILDERS = {
       ${group('', [row('🔔', t('notif.master'), sw('notif.enabled', n.enabled), t('notif.masterSub'))])}
       ${group(t('notif.types'), cats.map((c) => row(icons[c], t('notif.cat.' + c), sw('notif.' + c, n[c]))))}
       ${group(t('notif.timing'), [
-        row('⏰', t('notif.classLead'), sel('notif.classLead', leadOpts([0, 5, 10, 15, 30, 60, 120, 180]), n.classLead, 'num')),
-        row('📝', t('notif.asgLead'), sel('notif.assignmentLead', leadOpts([60, 180, 360, 720, 1440, 2880, 4320, 10080]), n.assignmentLead, 'num')),
+        leadRow('⏰', 'notif.classLead', 'class'),
+        leadRow('📝', 'notif.asgLead', 'assignment'),
+        leadRow('✅', 'notif.todoLead', 'todo'),
         `<div class="set-row"><span class="ic">🎯</span><span class="label">${t('notif.examDays')}</span></div><div class="chips" style="padding:0 16px 12px;flex-wrap:wrap" id="exam-days">${[14, 7, 5, 3, 2, 1].map((d) => `<button class="chip ${n.examDays.includes(d) ? 'on' : ''}" data-act="set.examDay" data-d="${d}">${t('exam.dBefore', { n: d })}</button>`).join('')}</div>`,
         row('📖', t('notif.reviewTime'), `<input class="input" type="time" data-set="notif.reviewTime" data-type="str" value="${n.reviewTime}">`, t('notif.reviewTimeSub')),
       ])}
@@ -211,7 +215,7 @@ const BUILDERS = {
       row('👁️', t('cal.defaultView'), sel('cal.view', ['day', 'week', 'month'].map((v) => ({ value: v, label: t('cal.' + v) })), c.view)),
       row('🕐', t('cal.timeFmt'), sel('cal.timeFmt', [{ value: '24', label: t('cal.24h') }, { value: '12', label: t('cal.12h') }], c.timeFmt)),
       row('🗓️', t('cal.dateFmt'), sel('cal.dateFmt', [{ value: 'YMD', label: '2026-11-16' }, { value: 'DMY', label: '16/11/2026' }, { value: 'MDY', label: '11/16/2026' }], c.dateFmt)),
-      row('⏰', t('notif.classLead'), sel('notif.classLead', leadOpts([0, 5, 10, 15, 30, 60, 120, 180]), set().notif.classLead, 'num')),
+      leadRow('⏰', 'notif.classLead', 'class'),
       row('🌅', t('cal.dayStart'), sel('cal.dayStart', Array.from({ length: 12 }, (_, i) => ({ value: i + 5, label: `${i + 5}:00` })), c.dayStart, 'num')),
       row('🌇', t('cal.dayEnd'), sel('cal.dayEnd', Array.from({ length: 8 }, (_, i) => ({ value: i + 17, label: `${i + 17}:00` })), c.dayEnd, 'num')),
     ]) + semesterGroup();

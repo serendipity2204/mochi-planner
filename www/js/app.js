@@ -13,6 +13,7 @@ import { pushWidgets } from './widgets.js';
 import { checkUpdate } from './update.js';
 import { initIcons } from './icons.js';
 import { initCombo } from './combo.js';
+import { initLeads } from './leads.js';
 import { initFileSync, onFileSync } from './filesync.js';
 import { refreshPush, disablePush, pushPermission } from './push.js';
 
@@ -181,6 +182,7 @@ async function boot() {
   main = $('#main'); nav = $('#nav');
   initIcons();
   initCombo();
+  initLeads();
   document.getElementById('splash')?.remove();
 
   document.addEventListener('click', (e) => {
