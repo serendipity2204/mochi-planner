@@ -6,6 +6,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.os.Build;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.util.ArrayList;
@@ -127,6 +129,7 @@ public final class WidgetData {
         v.setTextColor(R.id.w_more, INK);
         for (int r : ROWS) v.setInt(r, "setBackgroundResource", DARK ? R.drawable.widget_row_dark : R.drawable.widget_row);
         for (int i = 0; i < ROWS.length; i++) v.setTextColor(SUBS[i], MUTED);
+        applySize(c, v, d);
         v.setTextViewText(R.id.w_title, title);
         v.setTextViewText(R.id.w_date, header(d));
         v.setOnClickPendingIntent(R.id.w_root, openApp(c, requestCode));
@@ -134,6 +137,42 @@ public final class WidgetData {
         v.setViewVisibility(R.id.w_more, View.GONE);
         v.setViewVisibility(R.id.w_empty, View.GONE);
         return v;
+    }
+
+    /** Text size: "auto" = bigger on tablets; or the size the user picked in the app. */
+    static float scale(Context c, JSONObject d) {
+        String s = d == null ? "auto" : d.optString("size", "auto");
+        if (!"auto".equals(s) && !s.isEmpty()) {
+            try { return Math.max(0.8f, Math.min(2f, Float.parseFloat(s))); } catch (Exception e) { /* fall through */ }
+        }
+        return c.getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 1.45f : 1f;
+    }
+
+    static void sp(RemoteViews v, int id, float size, float k) {
+        v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size * k);
+    }
+
+    static void applySize(Context c, RemoteViews v, JSONObject d) {
+        float k = scale(c, d);
+        float dp = c.getResources().getDisplayMetrics().density;
+        sp(v, R.id.w_title, 15, k);
+        sp(v, R.id.w_date, 12, k);
+        sp(v, R.id.w_empty, 13, k);
+        sp(v, R.id.w_more, 11, k);
+        int pad = Math.round(6 * k * dp), outer = Math.round(12 * Math.min(k, 1.5f) * dp);
+        v.setViewPadding(R.id.w_content, outer, outer, outer, outer);
+        for (int i = 0; i < ROWS.length; i++) {
+            sp(v, TITLES[i], 13, k);
+            sp(v, SUBS[i], 11, k);
+            sp(v, RIGHTS[i], 11, k);
+            v.setViewPadding(ROWS[i], pad, pad, pad, pad);
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            v.setViewLayoutWidth(R.id.w_pig, 30 * k, TypedValue.COMPLEX_UNIT_DIP);
+            v.setViewLayoutHeight(R.id.w_pig, 30 * k, TypedValue.COMPLEX_UNIT_DIP);
+            for (int b : BARS) v.setViewLayoutHeight(b, 30 * k, TypedValue.COMPLEX_UNIT_DIP);
+            for (int r : ROWS) v.setViewLayoutMargin(r, RemoteViews.MARGIN_TOP, 6 * k, TypedValue.COMPLEX_UNIT_DIP);
+        }
     }
 
     static void empty(RemoteViews v, String text) {

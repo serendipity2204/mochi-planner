@@ -38,7 +38,7 @@ export function widgetData() {
     w: `${fmtDate(e.date, { short: true })} ${fmtTime(e.time || '09:00')}${e.location ? ' · ' + e.location : ''}`,
   }));
   return {
-    v: 1, updated: Date.now(), lang: lang(), timeFmt: store.state.settings.cal.timeFmt, theme: themeColors(),
+    v: 1, updated: Date.now(), lang: lang(), timeFmt: store.state.settings.cal.timeFmt, theme: themeColors(), size: String(store.state.settings.appearance.widgetSize || 'auto'),
     wd: [0, 1, 2, 3, 4, 5, 6].map(weekdayShort), mon: [...Array(12).keys()].map((m) => t('mon.' + m).slice(0, 3)),
     labels: {
       today: t('widget.today'), asg: t('widget.asg'), noClass: t('widget.noClass'), noAsg: t('widget.noAsg'),

@@ -9,7 +9,7 @@
     android:orientation="vertical" android:padding="12dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center_vertical" android:orientation="horizontal">
-        <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/widget_pig"
+        <ImageView android:id="@+id/w_pig" android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/widget_pig"
             android:contentDescription="@null" />
         <TextView android:id="@+id/w_title" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_marginStart="6dp" android:layout_weight="1" android:ellipsize="end" android:maxLines="1"

@@ -262,6 +262,7 @@ const BUILDERS = {
       <button class="btn primary block" style="margin-top:14px" data-act="widget.pin" data-kind="${kind}">📌 ${t('widget.add')}</button></div>`;
     return `<p class="small muted" style="margin:0 6px 12px;line-height:1.5">${t('widget.intro')}</p>
       ${isNative() ? '' : `<div class="card" style="margin-bottom:14px;border-color:var(--yellow)">⚠️ ${t('widget.nativeOnly')}</div>`}
+      ${group('', [row('🔠', t('widget.size'), sel('appearance.widgetSize', [{ value: 'auto', label: t('widget.sizeAuto') }, { value: '1', label: t('widget.sizeM') }, { value: '1.2', label: t('widget.sizeL') }, { value: '1.45', label: t('widget.sizeXL') }, { value: '1.7', label: t('widget.sizeXXL') }], String(set().appearance.widgetSize || 'auto')), t('widget.sizeSub'))])}
       <div class="grid-2">${card('today')}${card('assignments')}${card('todos')}${card('exams')}</div>
       <details class="faq"><summary>${t('widget.manualTitle')}</summary><p>${t('widget.manual')}</p></details>`;
   },
