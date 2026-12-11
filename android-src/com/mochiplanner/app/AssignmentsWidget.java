@@ -9,5 +9,6 @@ public class AssignmentsWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) manager.updateAppWidget(id, WidgetData.buildAssignments(context));
+        WidgetRefreshReceiver.schedule(context.getApplicationContext());
     }
 }

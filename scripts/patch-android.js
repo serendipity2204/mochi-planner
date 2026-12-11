@@ -81,6 +81,17 @@ if (!mf.includes('.MessageAlarmReceiver"')) {
         </service>
     </application>`);
 }
+// Widget refresh alarm (midnight / class start & end) + time-change broadcasts
+if (!mf.includes('.WidgetRefreshReceiver"')) {
+  mf = mf.replace('</application>', `        <receiver android:name=".WidgetRefreshReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>`);
+}
 fs.writeFileSync(manifestPath, mf);
 console.log('✓ manifest permissions');
 

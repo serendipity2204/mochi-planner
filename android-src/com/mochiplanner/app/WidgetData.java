@@ -55,6 +55,14 @@ public final class WidgetData {
         for (int id : m.getAppWidgetIds(new ComponentName(c, AssignmentsWidget.class))) m.updateAppWidget(id, buildAssignments(c));
         for (int id : m.getAppWidgetIds(new ComponentName(c, TodosWidget.class))) m.updateAppWidget(id, buildTodos(c));
         for (int id : m.getAppWidgetIds(new ComponentName(c, ExamsWidget.class))) m.updateAppWidget(id, buildExams(c));
+        WidgetRefreshReceiver.schedule(c);
+    }
+
+    static boolean hasWidgets(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        for (Class<?> k : new Class<?>[] { TodayWidget.class, AssignmentsWidget.class, TodosWidget.class, ExamsWidget.class })
+            if (m.getAppWidgetIds(new ComponentName(c, k)).length > 0) return true;
+        return false;
     }
 
     static Class<?> providerFor(String kind) {
