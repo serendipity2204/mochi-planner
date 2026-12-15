@@ -12,6 +12,10 @@ const C = () => store.state.settings.cloud;
 let fb = null, loading = null, unsub = null;
 
 export const status = { state: 'signedOut', user: null, error: null };
+// True once this session has pulled the latest data from the cloud (or isn't signed in / gave up waiting)
+let firstSyncDone = false;
+const bootAt = Date.now();
+export const cloudSettled = () => !C().uid || firstSyncDone || Date.now() - bootAt > 15000;
 export const getFB = () => fb;
 export const _setFBForTests = (x) => { fb = x; };
 const subs = new Set();
@@ -75,13 +79,13 @@ export function loadSDK() {
 const COLLECTIONS = ['courses', 'assignments', 'exams', 'todos', 'notes', 'focusLog'];
 function syncable() {
   const s = JSON.parse(JSON.stringify(store.state));
-  delete s.timer;
   for (const k of ['security', 'cloud', 'notifAsked', 'onboarded', 'backup']) delete s.settings[k];
   return s;
 }
 const hasLocalData = () => COLLECTIONS.some((k) => store.state[k]?.length);
 const keepDeviceKeys = (cur, next) => {
-  next.timer = cur.timer;
+  // The focus timer now syncs too: keep ours only if the other copy has none or an older one
+  if (!next.timer || (cur.timer?.at || 0) > (next.timer.at || 0)) next.timer = cur.timer;
   Object.assign(next.settings, {
     security: cur.settings.security, cloud: cur.settings.cloud, notifAsked: cur.settings.notifAsked,
     onboarded: true, backup: cur.settings.backup,
@@ -241,6 +245,7 @@ async function onUser(user) {
   status.state = 'syncing'; status.error = null; emit();
   try {
     await initialSync(firstTime);
+    firstSyncDone = true;
     C().dataOwner = user.uid; commit('cloud-meta');
     startListener(); status.state = 'synced'; status.remoteNewer = false;
   }
@@ -254,7 +259,8 @@ export function initCloud() {
   store.onChange((reason) => {
     if (['cloud-meta', 'remote', 'backup', 'wipe'].includes(reason)) return;
     C().localChange = Date.now();
-    scheduleUpload();
+    if (reason === 'timer' && C().autoSync && status.user) upload(); // timer changes go out right away
+    else scheduleUpload();
   });
   if (C().uid) {
     status.state = 'loading'; emit();

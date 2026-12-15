@@ -47,6 +47,11 @@ export function merge3(base, local, remote, preferLocal = true) {
 /** Merge whole app states. Coins are added up (both devices may have earned some). */
 export function mergeAppStates(base, local, remote, preferLocal) {
   const out = merge3(base, local, remote, preferLocal);
+  // The focus timer is one thing, not separate fields: take the copy that changed last
+  if (local?.timer || remote?.timer) {
+    const lt = local?.timer?.at || 0, rt = remote?.timer?.at || 0;
+    out.timer = !remote?.timer ? local.timer : !local?.timer ? remote.timer : lt === rt ? (preferLocal ? local.timer : remote.timer) : lt > rt ? local.timer : remote.timer;
+  }
   const c = (s) => Number(s?.rewards?.coins) || 0;
   out.rewards = { ...(out.rewards || {}), coins: Math.max(0, c(base) + (c(local) - c(base)) + (c(remote) - c(base))) };
   return out;

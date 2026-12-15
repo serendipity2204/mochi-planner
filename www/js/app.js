@@ -251,6 +251,7 @@ async function boot() {
     // Came back via a widget / notification tap: go straight to that page
     const target = targetRoute(await fr.takeOpenTarget());
     if (target) { closeSheet(); go(target.name, target.params); }
+    if (store.state.settings.cloud?.uid && Date.now() - hiddenAt > 5000) timer.hold(6000); // let the other device's timer changes arrive first
     timer.check();
     pushWidgets();
     reschedule();
