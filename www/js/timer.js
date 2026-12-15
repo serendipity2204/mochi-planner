@@ -14,6 +14,8 @@ const GRACE = 20000;
 let holdUntil = 0;
 /** Wait a moment (e.g. after coming back from the background) so changes from other devices arrive first. */
 export const hold = (ms) => { holdUntil = Date.now() + ms; };
+// What the session was for (an assignment, exam or to-do), saved with each focus record
+const targetOf = (tm) => (tm.target?.id ? { tt: tm.target.type, tid: tm.target.id } : {});
 const touch = (tm, owner = false) => { tm.at = Date.now(); if (owner) tm.dev = myDev(); };
 
 const T = () => store.state.timer;
@@ -29,6 +31,14 @@ export function remainingMs() {
 }
 export const totalMs = () => T().totalMs || durationMin(T().mode) * 60000;
 export const isIdle = () => !T().running && !T().remainingMs;
+
+/** Choose what to focus on: { type: 'asg'|'exam'|'todo', id } or null, with a label to show. */
+export function setTarget(target, label) {
+  const tm = T();
+  tm.target = target || null;
+  tm.label = label || '';
+  touch(tm); commit('timer');
+}
 
 export function setMode(mode) {
   const tm = T();
@@ -63,7 +73,7 @@ export function stop() {
   const tm = T();
   const elapsed = tm.totalMs - remainingMs();
   if (tm.mode === 'focus' && elapsed >= 60000) {
-    store.state.focusLog.push({ id: 'fl-' + (tm.startedAt || uid()), start: tm.startedAt || Date.now() - elapsed, minutes: Math.floor(elapsed / 60000), label: tm.label || '', full: false });
+    store.state.focusLog.push({ id: 'fl-' + (tm.startedAt || uid()), start: tm.startedAt || Date.now() - elapsed, minutes: Math.floor(elapsed / 60000), label: tm.label || '', ...targetOf(tm), full: false });
   }
   Object.assign(tm, { running: false, endAt: 0, remainingMs: 0, totalMs: durationMin(tm.mode) * 60000 });
   touch(tm); commit('timer'); reschedule();
@@ -90,13 +100,13 @@ function complete() {
     const id = 'fl-' + start; // same id on every device, so one session is never counted twice
     let coins = 0;
     if (!store.state.focusLog.some((x) => x.id === id)) {
-      store.state.focusLog.push({ id, start, minutes, label: tm.label || '', full: true });
+      store.state.focusLog.push({ id, start, minutes, label: tm.label || '', ...targetOf(tm), full: true });
       coins = 10 + Math.floor(minutes / 5);
       store.state.rewards.coins = (store.state.rewards.coins || 0) + coins;
     }
     tm.cycle = (tm.cycle || 0) + 1;
     const afterA = unlockedAcc().length + unlockedExpr().length;
-    detail = { mode: doneMode, minutes, coins, unlocked: afterA > beforeA };
+    detail = { mode: doneMode, minutes, coins, unlocked: afterA > beforeA, target: tm.target || null };
     tm.mode = tm.cycle % (F().longEvery || 4) === 0 ? 'long' : 'short';
   } else {
     tm.mode = 'focus';

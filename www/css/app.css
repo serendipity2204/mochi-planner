@@ -547,3 +547,17 @@ mark { background: var(--primary-2); color: inherit; border-radius: 4px; padding
 .combo-empty { padding: 10px; color: var(--muted); font-size: 13px; }
 .lead-pick { flex-wrap: wrap; gap: 8px; overflow: visible; }
 .lead-pick .chip { white-space: nowrap; }
+
+/* focus: what am I focusing on */
+.focus-target { display: flex; align-items: center; gap: 10px; width: min(100%, 330px); padding: 10px 14px; border-radius: 18px; background: var(--card-2, var(--card)); border: 1.5px dashed var(--line); text-align: left; color: inherit; font: inherit; }
+.focus-target.set { border-style: solid; border-color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
+.focus-target:disabled { opacity: 1; }
+.ft-ic { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--card); font-size: 1.25rem; box-shadow: 0 2px 0 var(--line); }
+.ft-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ft-txt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft-txt small { color: var(--muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-list { display: flex; flex-direction: column; gap: 8px; }
+.pick-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--card); border: 1.5px solid var(--line); text-align: left; color: inherit; font: inherit; }
+.pick-row.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
+.pick-on { color: var(--primary-ink); font-weight: 900; }
+.empty-mini { padding: 18px; text-align: center; color: var(--muted); font-size: .9rem; }

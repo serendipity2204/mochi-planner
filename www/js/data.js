@@ -193,3 +193,6 @@ export function eventsOn(date) {
     plan: S().exams.flatMap((e) => (e.plan || []).filter((p) => p.date === k).map((p) => ({ ...p, exam: e }))),
   };
 }
+
+/** Minutes focused on one assignment / exam / to-do (older records without a target match by label). */
+export const focusedOn = (type, id, alsoLabel) => store.state.focusLog.filter((f) => (f.tt === type && f.tid === id) || (!f.tid && alsoLabel && f.label === alsoLabel)).reduce((n, f) => n + (f.minutes || 0), 0);

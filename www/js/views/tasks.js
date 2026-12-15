@@ -5,7 +5,7 @@ import { t, fmtTime, fmtDate, relDay, fmtDuration, fmtCountdown } from '../i18n.
 import { esc, uid, dkey, addDays, parseDate, daysBetween } from '../utils.js';
 import { on, go, rerender, openSheet, closeSheet, sheetHead, confirmDialog, toast, formData, fieldError, field, input, select, empty, celebrate, tap, topSheet } from '../ui.js';
 import { courseInput } from '../combo.js';
-import { sortedAssignments, assignmentProgress, assignmentStatus, isComplete, urgency, dueAt, courseOptions, courseColorByKey, sortedExams, examAt, examDaysLeft, examPlanProgress, sortedTodos } from '../data.js';
+import { sortedAssignments, assignmentProgress, assignmentStatus, isComplete, urgency, dueAt, courseOptions, courseColorByKey, sortedExams, examAt, examDaysLeft, examPlanProgress, sortedTodos, focusedOn } from '../data.js';
 import { thumbsHTML, hydrateThumbs, addAttachments, attachCtx } from '../attach.js';
 import { voiceParse } from '../voice.js';
 import { reschedule } from '../reminders.js';
@@ -115,10 +115,11 @@ function asgDetailHTML(a) {
     <div class="card" style="margin-bottom:12px"><div class="card-title"><span class="grow">${t('asg.subtasks')}</span><span class="small muted">${a.subtasks.filter((x) => x.done).length}/${a.subtasks.length}</span></div>
       ${a.subtasks.map((x) => `<div class="subtask ${x.done ? 'done' : ''}"><button class="check ${x.done ? 'on' : ''}" data-act="sub.toggle" data-id="${a.id}" data-sid="${x.id}">✓</button><span class="st-title grow">${esc(x.title)}</span><button class="btn ghost sm" data-act="sub.del" data-id="${a.id}" data-sid="${x.id}" aria-label="${t('common.delete')}">✕</button></div>`).join('') || `<div class="small muted">${t('asg.noSubs')}</div>`}
       <form class="row" style="margin-top:10px" data-subform="${a.id}"><input class="input grow" name="sub" placeholder="${esc(t('asg.subPh'))}"><button class="btn sm primary">＋</button></form></div>
+    ${!isComplete(a) || focusedOn('asg', a.id) ? `<div class="card" style="margin-bottom:12px"><div class="row"><div class="grow"><div class="small muted bold">⏱️ ${t('focus.spent')}</div><div class="bold">${fmtDuration(focusedOn('asg', a.id))}</div></div>${!isComplete(a) ? `<button class="btn sm primary" data-act="focus.for" data-tt="asg" data-tid="${a.id}" data-label="${esc(a.title)}">▶ ${t('focus.start')}</button>` : ''}</div></div>` : ''}
     ${a.desc ? `<div class="card" style="margin-bottom:12px"><div class="card-title">${t('asg.desc')}</div><div class="prose" style="white-space:pre-wrap">${esc(a.desc)}</div></div>` : ''}
     ${a.files?.length ? `<div class="card" style="margin-bottom:12px"><div class="card-title">${t('asg.files')}</div>${thumbsHTML(a.files)}</div>` : ''}
     ${a.notes ? `<div class="card" style="margin-bottom:12px"><div class="card-title">${t('asg.notes')}</div><div class="prose" style="white-space:pre-wrap">${esc(a.notes)}</div></div>` : ''}
-    <div class="sheet-actions">${!a.subtasks.length ? `<button class="btn ${a.done ? '' : 'primary'}" data-act="asg.toggleDone" data-id="${a.id}">${a.done ? t('asg.markUndone') : '✓ ' + t('asg.markDone')}</button>` : !isComplete(a) ? `<button class="btn" data-act="asg.allDone" data-id="${a.id}">✓ ${t('asg.allDone')}</button>` : ''}<button class="btn" data-act="focus.for" data-label="${esc(a.course || a.title)}">⏱️</button><button class="btn primary" data-act="asg.edit" data-id="${a.id}">${t('common.edit')}</button></div>`;
+    <div class="sheet-actions">${!a.subtasks.length ? `<button class="btn ${a.done ? '' : 'primary'}" data-act="asg.toggleDone" data-id="${a.id}">${a.done ? t('asg.markUndone') : '✓ ' + t('asg.markDone')}</button>` : !isComplete(a) ? `<button class="btn" data-act="asg.allDone" data-id="${a.id}">✓ ${t('asg.allDone')}</button>` : ''}<button class="btn primary" data-act="asg.edit" data-id="${a.id}">${t('common.edit')}</button></div>`;
 }
 
 export function openAsgDetail(id) {
@@ -208,7 +209,7 @@ export function openExamForm(e = {}) {
 
 function examDetailHTML(e) {
   const n = examDaysLeft(e), past = examAt(e) < new Date();
-  const studied = S().focusLog.filter((f) => f.label && f.label === e.course).reduce((a, f) => a + f.minutes, 0);
+  const studied = focusedOn('exam', e.id, e.course);
   const goal = Number(e.goalHours) || 0;
   const p = examPlanProgress(e);
   return `${sheetHead(e.course)}
@@ -216,7 +217,7 @@ function examDetailHTML(e) {
       <div class="big-count" style="color:${n <= 3 && !past ? 'var(--red)' : 'var(--primary)'}">${past ? '✓' : n === 0 ? t('exam.today') : n}</div>
       ${!past && n > 0 ? `<div class="small muted bold">${t('exam.daysLeft')} · ${fmtCountdown(examAt(e) - Date.now())}</div>` : ''}
       <div style="margin-top:8px" class="bold">${fmtDate(e.date, { weekday: true })} ${fmtTime(e.time || '09:00')}</div>${e.location ? `<div class="small muted">📍 ${esc(e.location)}</div>` : ''}</div>
-    <div class="card" style="margin-bottom:12px"><div class="card-title"><span class="grow">⏱️ ${t('exam.studyTime')}</span><button class="btn sm" data-act="focus.for" data-label="${esc(e.course)}">${t('focus.start')}</button></div>
+    <div class="card" style="margin-bottom:12px"><div class="card-title"><span class="grow">⏱️ ${t('exam.studyTime')}</span><button class="btn sm" data-act="focus.for" data-tt="exam" data-tid="${e.id}" data-label="${esc(e.course)}">${t('focus.start')}</button></div>
       <div class="row"><b class="grow">${fmtDuration(studied)}${goal ? ` / ${fmtDuration(goal * 60)}` : ''}</b>${goal ? `<span class="small muted">${Math.min(100, Math.round(studied / (goal * 60) * 100))}%</span>` : ''}</div>
       ${goal ? `<div class="progress" style="margin-top:8px"><i style="width:${Math.min(100, studied / (goal * 60) * 100)}%"></i></div>` : `<div class="tiny muted">${t('exam.goalHint')}</div>`}</div>
     <div class="card" style="margin-bottom:12px"><div class="card-title"><span class="grow">📖 ${t('exam.studyPlan')}</span><span class="small muted">${Math.round(p * 100)}%</span></div>
@@ -269,7 +270,7 @@ export function openTodoForm(x = {}) {
     ${field(t('todo.priority'), select('priority', pri, x.priority || 'med'))}
     <div class="field-row">${field(t('todo.due'), input('due', x.due || '', 'type="date"'))}${field(t('todo.time'), input('time', x.time || '', 'type="time"'))}</div>
     <div class="field"><label>${t('todo.remind')} <span class="tiny muted">${t('remind.pickHint')}</span></label>${leadPicker('todo', leadsOf(x, 'todo'), { none: true })}<div class="tiny muted" style="margin-top:6px">${t('todo.remindHint')}</div></div>
-    <div class="sheet-actions">${isNew ? '' : `<button type="button" class="btn danger" data-act="todo.delete" data-id="${x.id}">${t('common.delete')}</button>`}<button class="btn primary">${t('common.save')}</button></div></form>`);
+    <div class="sheet-actions">${isNew ? '' : `<button type="button" class="btn danger" data-act="todo.delete" data-id="${x.id}">${t('common.delete')}</button>`}${isNew || x.done ? '' : `<button type="button" class="btn" data-act="focus.for" data-tt="todo" data-tid="${x.id}" data-label="${esc(x.title)}">⏱️ ${t('nav.focus')}</button>`}<button class="btn primary">${t('common.save')}</button></div></form>`);
   el.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = formData(e.target);

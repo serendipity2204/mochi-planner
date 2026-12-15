@@ -1,11 +1,11 @@
 // Pomodoro focus mode with the pig study buddy, rewards, wardrobe unlocks and streaks.
 import { peekPig } from '../icons.js';
 import { store, commit } from '../store.js';
-import { t, fmtDuration, weekdayShort } from '../i18n.js';
+import { t, fmtDuration, weekdayShort, fmtDate, fmtTime } from '../i18n.js';
 import { esc, pad, addDays, startOfDay, dkey } from '../utils.js';
 import { on, go, rerender, openSheet, closeSheet, sheetHead, toast, promptDialog, field, input, select, toggle, celebrate, ring, formData, currentRoute, $ } from '../ui.js';
 import { pigSVG, ACCESSORIES, EXPRESSIONS } from '../pig.js';
-import { pigProps, focusOn, sessionsOn, streak, totalFocus, isUnlocked, courseOptions, pendingAssignments, upcomingExams } from '../data.js';
+import { pigProps, focusOn, sessionsOn, streak, totalFocus, isUnlocked, courseOptions, pendingAssignments, upcomingExams, sortedTodos, focusedOn } from '../data.js';
 import * as timer from '../timer.js';
 import { playSound, SOUNDS } from '../native.js';
 
@@ -53,7 +53,7 @@ export function render() {
             <svg class="ring-svg" viewBox="0 0 300 300"><circle cx="150" cy="150" r="${R}" fill="none" stroke="var(--primary-3)" stroke-width="14"/><circle id="tr-arc" cx="150" cy="150" r="${R}" fill="none" stroke="${tm.mode === 'focus' ? 'var(--primary)' : 'var(--green)'}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - rem / tot)}" style="transition:stroke-dashoffset 1s linear" data-c="${C}"/></svg>
             <div class="inner"><div id="tr-pig" data-act="pig.poke">${pigSVG(pigProps({ mood: timerMood(), size: 104, cls: 'pig-anim' }))}</div><div class="time" id="tr-time">${mmss(rem)}</div><div class="small muted bold">${t('focus.' + tm.mode)}</div></div>
           </div>
-          <button class="chip" data-act="timer.label" ${tm.running ? 'disabled' : ''}>🏷️ ${tm.label ? esc(tm.label) : t('focus.chooseLabel')}</button>
+          ${targetChip()}
           <div class="cycle-dots">${Array.from({ length: f.longEvery || 4 }, (_, i) => `<i class="${i < (tm.cycle || 0) % (f.longEvery || 4) ? 'on' : ''}"></i>`).join('')}</div>
           <div class="bubble up center" style="max-width:320px" id="tr-msg">${esc(msg)}</div>
           <div class="timer-controls">${controls}</div>
@@ -119,6 +119,7 @@ function rewardSheet(d) {
     <h2 style="margin:8px 0">${t('focus.rewardTitle')}</h2>
     <p class="muted" style="margin:0 0 12px">${t('focus.rewardBody', { min: d.minutes, coins: d.coins })}</p>
     ${d.unlocked ? `<div class="badge green" style="margin-bottom:12px">🎁 ${t('focus.newUnlock')}</div>` : ''}
+    ${d.target?.type === 'todo' && S().todos.some((x) => x.id === d.target.id && !x.done) ? `<button class="btn block" style="margin-bottom:10px" data-act="focus.doneTarget" data-id="${esc(d.target.id)}">✅ ${t('focus.markTodoDone')}</button>` : ''}
     <div class="row"><button class="btn grow" data-act="sheet.close">${t('common.close')}</button>${d.unlocked ? `<button class="btn grow" data-act="pig.wardrobe">👗 ${t('pig.wardrobe')}</button>` : ''}<button class="btn primary grow" data-act="timer.startNext">${t('focus.takeBreak')}</button></div></div>`, { center: true, cls: 'dialog' });
   if (currentRoute().name === 'focus') rerender();
 }
@@ -145,14 +146,65 @@ function settingsSheet() {
   });
 }
 
+// ---- What to focus on: an assignment, exam, to-do, a course, or your own label ----
+const TT = { asg: '📝', exam: '📚', todo: '✅' };
+const asgSub = (a) => [a.course, a.dueDate ? `${t('asg.due')} ${fmtDate(a.dueDate, { short: true })}` : ''].filter(Boolean).join(' · ');
+export function targetInfo(tg) {
+  if (!tg?.id) return null;
+  if (tg.type === 'asg') { const a = S().assignments.find((x) => x.id === tg.id); return a && { icon: TT.asg, title: a.title, sub: asgSub(a), label: a.title }; }
+  if (tg.type === 'exam') { const e = S().exams.find((x) => x.id === tg.id); return e && { icon: TT.exam, title: e.course + (e.title ? ' · ' + e.title : ''), sub: `${t('focus.tExam')} · ${fmtDate(e.date, { short: true })}`, label: e.course }; }
+  if (tg.type === 'todo') { const x = S().todos.find((y) => y.id === tg.id); return x && { icon: TT.todo, title: x.title, sub: [t('focus.tTodo'), x.due ? fmtDate(x.due, { short: true }) : ''].filter(Boolean).join(' · '), label: x.title }; }
+  return null;
+}
+
+function targetChip() {
+  const tm = S().timer, info = targetInfo(tm.target);
+  const icon = info ? info.icon : '🏷️';
+  const title = info ? info.title : tm.label || t('focus.chooseTarget');
+  const sub = info ? info.sub : tm.label ? t('focus.tLabel') : t('focus.chooseTargetSub');
+  return `<button class="focus-target ${info || tm.label ? 'set' : ''}" data-act="timer.label" ${tm.running ? 'disabled' : ''}><span class="ft-ic">${icon}</span><span class="ft-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${tm.running ? '' : '<span class="chev"></span>'}</button>`;
+}
+
+let pickTab = 'asg';
 function labelSheet() {
-  const opts = [...courseOptions().map((o) => o.value), ...pendingAssignments().slice(0, 5).map((a) => a.course || a.title), ...upcomingExams().map((e) => e.course)];
-  const uniq = [...new Set(opts.filter(Boolean))];
-  const el = openSheet(`${sheetHead(t('focus.chooseLabel'))}<div class="chips" style="flex-wrap:wrap">${['', ...uniq].map((o) => `<button class="chip ${S().timer.label === o ? 'on' : ''}" data-lbl="${esc(o)}">${o ? esc(o) : t('focus.noLabel')}</button>`).join('')}</div>
-    <form class="row" style="margin-top:12px"><input class="input grow" name="custom" placeholder="${esc(t('focus.customLabel'))}"><button class="btn primary">${t('common.ok')}</button></form>`);
-  const set = (v) => { S().timer.label = v; commit('timer'); closeSheet(); rerender(); };
-  el.querySelectorAll('[data-lbl]').forEach((b) => b.addEventListener('click', () => set(b.dataset.lbl)));
-  el.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); const v = e.target.custom.value.trim(); if (v) set(v); });
+  const tm = S().timer;
+  if (tm.target?.type) pickTab = tm.target.type;
+  const tabs = [['asg', t('focus.tAsg')], ['exam', t('focus.tExam')], ['todo', t('focus.tTodo')], ['other', t('focus.tOther')]];
+  const item = (type, id, icon, title, sub, label) => {
+    const on = tm.target?.type === type && tm.target?.id === id;
+    const mins = focusedOn(type, id, type === 'exam' ? label : '');
+    return `<button class="pick-row ${on ? 'on' : ''}" data-tt="${type}" data-tid="${esc(id)}" data-lbl="${esc(label)}"><span class="ft-ic">${icon}</span><span class="ft-txt"><b>${esc(title)}</b><small>${esc(sub)}${mins ? ` · ⏱️ ${esc(fmtDuration(mins))}` : ''}</small></span>${on ? '<span class="pick-on">✓</span>' : ''}</button>`;
+  };
+  const list = () => {
+    if (pickTab === 'asg') { const L = pendingAssignments(); return L.length ? L.map((a) => item('asg', a.id, TT.asg, a.title, asgSub(a), a.title)).join('') : `<div class="empty-mini">${t('focus.noAsg')}</div>`; }
+    if (pickTab === 'exam') { const L = upcomingExams(); return L.length ? L.map((e) => item('exam', e.id, TT.exam, e.course + (e.title ? ' · ' + e.title : ''), `${fmtDate(e.date, { short: true })} ${fmtTime(e.time || '09:00')}`, e.course)).join('') : `<div class="empty-mini">${t('focus.noExam')}</div>`; }
+    if (pickTab === 'todo') { const L = sortedTodos().filter((x) => !x.done); return L.length ? L.map((x) => item('todo', x.id, TT.todo, x.title, x.due ? fmtDate(x.due, { short: true }) : t('todo.noDue'), x.title)).join('') : `<div class="empty-mini">${t('focus.noTodo')}</div>`; }
+    const opts = [...new Set(courseOptions().map((o) => o.value).filter(Boolean))];
+    return `<div class="small muted bold" style="margin:4px 2px 8px">${t('focus.byCourse')}</div><div class="chips" style="flex-wrap:wrap">${opts.map((o) => `<button class="chip ${!tm.target && tm.label === o ? 'on' : ''}" data-lbl="${esc(o)}">${esc(o)}</button>`).join('') || `<span class="small muted">${t('focus.noCourses')}</span>`}</div>
+      <form class="row" style="margin-top:14px"><input class="input grow" name="custom" placeholder="${esc(t('focus.customLabel'))}" value="${!tm.target && tm.label && !opts.includes(tm.label) ? esc(tm.label) : ''}"><button class="btn primary">${t('common.ok')}</button></form>`;
+  };
+  const html = () => `${sheetHead(t('focus.chooseTarget'))}
+    <div class="seg" style="margin-bottom:12px">${tabs.map(([k, l]) => `<button type="button" class="${pickTab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div class="pick-list">${list()}</div>
+    <button class="btn block ghost" style="margin-top:12px" data-clear="1">${t('focus.noTarget')}</button>`;
+  const el = openSheet(html());
+  const done = (target, label) => { timer.setTarget(target, label); closeSheet(); rerender(); };
+  const bind = () => {
+    el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { pickTab = b.dataset.tab; el.querySelector('.sheet-body, .sheet')?.scrollTo?.(0, 0); paint(); }));
+    el.querySelectorAll('[data-tt]').forEach((b) => b.addEventListener('click', () => done({ type: b.dataset.tt, id: b.dataset.tid }, b.dataset.lbl)));
+    el.querySelectorAll('.chip[data-lbl]').forEach((b) => b.addEventListener('click', () => done(null, b.dataset.lbl)));
+    el.querySelector('[data-clear]').addEventListener('click', () => done(null, ''));
+    el.querySelector('form')?.addEventListener('submit', (e) => { e.preventDefault(); const v = e.target.custom.value.trim(); if (v) done(null, v); });
+  };
+  const paint = () => {
+    const box = el.querySelector('.pick-list').parentElement;
+    const tmp = document.createElement('div'); tmp.innerHTML = html();
+    box.querySelector('.seg').replaceWith(tmp.querySelector('.seg'));
+    box.querySelector('.pick-list').replaceWith(tmp.querySelector('.pick-list'));
+    box.querySelector('[data-clear]').replaceWith(tmp.querySelector('[data-clear]'));
+    bind();
+  };
+  bind();
 }
 
 export function wardrobeSheet() {
@@ -197,7 +249,20 @@ on({
   'timer.startNext': () => { closeSheet(); timer.start(); go('focus'); },
   'timer.settings': () => settingsSheet(),
   'timer.label': () => labelSheet(),
-  'focus.for': (el) => { closeSheet(); if (!S().timer.running) { S().timer.label = el.dataset.label || ''; if (S().timer.mode !== 'focus' && timer.isIdle()) timer.setMode('focus'); commit('timer'); } go('focus'); },
+  'focus.for': (el) => {
+    closeSheet();
+    if (!S().timer.running) {
+      if (S().timer.mode !== 'focus' && timer.isIdle()) timer.setMode('focus');
+      timer.setTarget(el.dataset.tt ? { type: el.dataset.tt, id: el.dataset.tid } : null, el.dataset.label || '');
+    }
+    go('focus');
+  },
+  'focus.doneTarget': (el) => {
+    const x = S().todos.find((y) => y.id === el.dataset.id);
+    if (x && !x.done) { x.done = true; x.doneAt = Date.now(); if (!x.coined) { x.coined = true; S().rewards.coins = (S().rewards.coins || 0) + 3; } }
+    if (S().timer.target?.id === el.dataset.id) timer.setTarget(null, '');
+    commit('todo'); closeSheet(); toast('✓ ' + t('focus.todoDone')); rerender();
+  },
   'pig.wardrobe': () => { closeSheet(); wardrobeSheet(); },
   'pig.set': (el) => {
     if (el.dataset.locked) return toast(t('pig.locked'), 'err');
