@@ -8,6 +8,7 @@ import { pigSVG, ACCESSORIES, EXPRESSIONS } from '../pig.js';
 import { pigProps, focusOn, sessionsOn, streak, totalFocus, isUnlocked, courseOptions, pendingAssignments, upcomingExams, sortedTodos, focusedOn } from '../data.js';
 import * as timer from '../timer.js';
 import { findSession, setSessionDone, study } from '../study.js';
+import { rateSheet } from './study.js';
 import { playSound, SOUNDS } from '../native.js';
 
 const S = () => store.state;
@@ -274,6 +275,7 @@ on({
     if (x && !x.s.done) { setSessionDone(x.p, x.s.id, true); if (!x.s.coined) { x.s.coined = true; S().rewards.coins = (S().rewards.coins || 0) + 5; } }
     if (S().timer.target?.id === el.dataset.id) timer.setTarget(null, '');
     commit('study'); closeSheet(); toast('✓ ' + t('focus.studyDone')); rerender();
+    if (x && x.s.kind !== 'review') rateSheet(x.p, x.s);
   },
   'focus.doneTarget': (el) => {
     const x = S().todos.find((y) => y.id === el.dataset.id);

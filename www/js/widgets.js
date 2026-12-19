@@ -1,4 +1,5 @@
 // Home-screen widgets: push a data snapshot to the native widgets and render in-app previews.
+import { studyOn } from './study.js';
 import { store } from './store.js';
 import { t, lang, fmtTime, fmtDate, weekdayShort } from './i18n.js';
 import { esc, dkey, addDays, startOfDay, debounce } from './utils.js';
@@ -25,7 +26,12 @@ export function widgetData() {
   const classes = {};
   for (let i = 0; i < 14; i++) {
     const d = addDays(today, i);
-    classes[dkey(d)] = classesOn(d).map((c) => ({ s: c.start, e: c.end, n: c.name || c.code, c: c.code || '', l: c.location || '', col: courseColor(c) }));
+    const k = dkey(d);
+    classes[k] = [
+      ...classesOn(d).map((c) => ({ s: c.start, e: c.end, n: c.name || c.code, c: c.code || '', l: c.location || '', col: courseColor(c) })),
+      // study-plan sessions show up too, marked with 📖
+      ...studyOn(d).filter((x) => !x.s.done).map(({ s, p, u }) => { const c = store.state.courses.find((y) => y.id === p.courseId); return { s: s.start, e: s.end, n: '📖 ' + (s.kind === 'review' ? t('study.review') : u?.title || t('study.unit')), c: c ? c.code || c.name : '', l: t('study.title'), col: c ? courseColor(c) : '#F4C95D' }; }),
+    ].sort((a, b) => a.s.localeCompare(b.s));
   }
   const assignments = pendingAssignments().filter((a) => a.dueDate).slice(0, 12).map((a) => ({
     t: a.title, c: a.course || '', due: dueAt(a).getTime(), p: Math.round(assignmentProgress(a) * 100), st: assignmentStatus(a),

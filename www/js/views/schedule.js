@@ -84,7 +84,7 @@ function weekView(d) {
   const ws = weekStart(d, S().settings.cal.weekStart);
   const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(ws, i));
   let startH = S().settings.cal.dayStart, endH = S().settings.cal.dayEnd;
-  for (const x of days) for (const c of classesOn(x)) { startH = Math.min(startH, Math.floor(toMin(c.start) / 60)); endH = Math.max(endH, Math.ceil(toMin(c.end) / 60)); }
+  for (const x of days) for (const c of [...classesOn(x), ...eventsOn(x).study.map((y) => y.s)]) { startH = Math.min(startH, Math.floor(toMin(c.start) / 60)); endH = Math.max(endH, Math.ceil(toMin(c.end) / 60)); }
   const H = 52, rows = endH - startH;
   const hours = Array.from({ length: rows }, (_, i) => `<div class="wg-hour" style="height:${H}px">${fmtTime(`${String(startH + i).padStart(2, '0')}:00`).replace(':00', '')}</div>`).join('');
   const now = new Date();
@@ -109,9 +109,13 @@ function weekView(d) {
       const m = toMin(e.time || '09:00'); const top = (m - startH * 60) / 60 * H;
       return top >= 0 && top < rows * H ? `<button class="wg-ev" data-act="exam.open" data-id="${e.id}" style="top:${top}px;height:${H - 4}px;background:var(--red)">📝 ${esc(e.course)}</button>` : '';
     }).join('');
+    const studies = eventsOn(x).study.map(({ s, p, c }) => {
+      const top = (toMin(s.start) - startH * 60) / 60 * H, h = Math.max(22, s.minutes / 60 * H - 2);
+      return top >= 0 && top < rows * H ? `<button class="wg-ev wg-study ${s.done ? 'done' : ''}" data-act="study.open" data-id="${p.courseId}" style="top:${top}px;height:${h}px;--sc:${c ? courseColor(c) : 'var(--primary)'}">📖 ${esc(c ? c.code || c.name : '')}</button>` : '';
+    }).join('');
     const nowLine = isToday ? (() => { const m = now.getHours() * 60 + now.getMinutes() - startH * 60; return m >= 0 && m <= rows * 60 ? `<div class="wg-now" style="top:${m / 60 * H}px"></div>` : ''; })() : '';
     const lines = Array.from({ length: rows }, (_, i) => `<div class="wg-line" style="top:${i * H}px"></div>`).join('');
-    return `<div class="wg-col ${isToday ? 'today' : ''}" style="height:${rows * H}px" data-act="sch.pick" data-date="${dkey(x)}">${lines}${evs}${exams}${nowLine}</div>`;
+    return `<div class="wg-col ${isToday ? 'today' : ''}" style="height:${rows * H}px" data-act="sch.pick" data-date="${dkey(x)}">${lines}${evs}${studies}${exams}${nowLine}</div>`;
   }).join('');
   const head = `<div class="wg-head"></div>` + days.map((x) => `<div class="wg-head ${dkey(x) === dkey() ? 'today' : ''}">${weekdayShort(x.getDay())}<b>${x.getDate()}</b></div>`).join('');
   const hasAny = days.some((x) => classesOn(x).length);

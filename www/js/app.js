@@ -210,6 +210,7 @@ async function boot() {
   render(true);
   await lockIfNeeded();
   setTimeout(() => checkUpdate(), 4000);
+  setTimeout(() => studyView.runAutoReplan(), 6000); // move missed / clashing study sessions (after cloud data has arrived)
 
   // Ask for notification permission once (Android 13+ needs it)
   if (store.state.settings.notif.enabled && !store.state.settings.notifAsked) {
@@ -243,8 +244,10 @@ async function boot() {
   cloud.onCloud(() => { if (['settings', 'me', 'friends'].includes(route.name)) refreshIfIdle(); });
   onFileSync(() => { if (route.name === 'settings' && route.params?.section === 'backup') refreshIfIdle(); });
 
+  let lastDay = dkey();
   setInterval(() => {
     timer.check();
+    if (dkey() !== lastDay) { lastDay = dkey(); studyView.runAutoReplan(); pushWidgets(); } // a new day started while the app was open
     (ROUTES[route.name]?.tick)?.();
   }, 1000);
 
@@ -258,6 +261,7 @@ async function boot() {
     timer.check();
     pushWidgets();
     reschedule();
+    setTimeout(() => studyView.runAutoReplan(), 4000);
     const s = store.state.settings.security;
     if (s.pin && s.lockOnResume && hiddenAt && Date.now() - hiddenAt > 60000) lockIfNeeded();
     hiddenAt = 0;

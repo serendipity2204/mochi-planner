@@ -561,3 +561,7 @@ mark { background: var(--primary-2); color: inherit; border-radius: 4px; padding
 .pick-row.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
 .pick-on { color: var(--primary-ink); font-weight: 900; }
 .empty-mini { padding: 18px; text-align: center; color: var(--muted); font-size: .9rem; }
+
+/* study sessions in the week grid: striped, lighter than classes */
+.wg-ev.wg-study { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--sc) 28%, var(--card)) 0 6px, color-mix(in srgb, var(--sc) 18%, var(--card)) 6px 12px); color: var(--text); border: 1.5px dashed var(--sc); }
+.wg-ev.wg-study.done { opacity: .45; text-decoration: line-through; }

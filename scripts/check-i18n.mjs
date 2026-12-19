@@ -16,7 +16,7 @@ for (const f of files) {
 const dyn = {
   'nav.': ['home','schedule','tasks','focus','me','stats','notes','search'], 'cal.': ['day','week','month'], 'tasks.': ['asg','exam','todo'],
   'status.': ['red','yellow','green'], 'filter.': ['active','done','all','allCourses'], 'focus.': ['focus','short','long'],
-  'greet.': ['morning','afternoon','evening','night'], 'home.sec.': ['next','today','friends','focus','assignments','exams','todos'],
+  'greet.': ['morning','afternoon','evening','night'], 'home.sec.': ['next','today','study','friends','focus','assignments','exams','todos'],
   'set.': ['language','account','notifications','appearance','calendar','widgets','backup','privacy','friends','sound','help','about'],
   'set.mode.': ['light','dark','system'], 'color.': ['pink','peach','lavender','mint','sky'], 'sound.': ['chime','bell','bubble','piano','none'],
   'notif.cat.': ['class','assignment','exam','review','pomodoro','todo'], 'note.cat.': ['lecture','handout','brief','personal','other'],

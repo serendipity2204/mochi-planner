@@ -13,6 +13,7 @@ import * as fr from '../friends.js';
 import { status as cloudStatus } from '../cloud.js';
 import { statusLine } from './friends.js';
 import { reschedule } from '../reminders.js';
+import { studyOn, study } from '../study.js';
 
 const S = () => store.state;
 
@@ -76,6 +77,15 @@ const SECTIONS = {
     return `<div class="card"><div class="card-title"><span class="grow">🎯 ${t('home.upcomingExams')}</span><button class="link" data-act="nav" data-to="tasks" data-tab="exam">${t('common.viewAll')}</button></div>
       ${list.length ? `<div class="list">${list.map((e) => { const n = examDaysLeft(e); return `<button class="item" data-act="exam.open" data-id="${e.id}"><div class="grow"><div class="title ellipsis">${esc(e.course)}</div><div class="sub">${fmtDate(e.date, { short: true })} ${fmtTime(e.time || '09:00')}</div></div><div class="right"><b style="font-size:1.3rem;color:${n <= 3 ? 'var(--red)' : 'var(--primary)'}">${n <= 0 ? t('exam.today') : n}</b>${n > 0 ? `<br>${t('exam.daysLeft')}` : ''}</div></button>`; }).join('')}</div>` : `<div class="empty">${t('home.noExams')}</div>`}</div>`;
   },
+  study() {
+    const list = studyOn(new Date());
+    if (!list.length) return '';
+    const left = list.filter((x) => !x.s.done).length;
+    return `<div class="card"><div class="card-title"><span class="grow">📖 ${t('study.today')}</span><button class="link" data-act="nav" data-to="study">${t('common.viewAll')}</button></div>
+      <div class="list">${list.map(({ s, p, u }) => { const c = S().courses.find((x) => x.id === p.courseId); const title = (s.kind === 'review' ? t('study.review') : u?.title || t('study.unit')) + (s.parts > 1 ? ` (${s.part}/${s.parts})` : '');
+        return `<div class="item ${s.done ? 'done' : ''}"><button class="check round ${s.done ? 'on' : ''}" data-act="study.sess" data-p="${p.id}" data-s="${s.id}">✓</button><div class="grow"><div class="title ellipsis">${esc(title)}</div><div class="sub ellipsis">${fmtTime(s.start)}–${fmtTime(s.end)} · ${esc(c ? c.name || c.code : '')}</div></div>${s.done ? '' : `<button class="btn sm" data-act="study.focus" data-p="${p.id}" data-s="${s.id}">▶</button>`}</div>`; }).join('')}</div>
+      ${!left ? `<div class="badge green" style="margin-top:10px">🎉 ${t('study.todayDone')}</div>` : ''}</div>`;
+  },
   todos() {
     const list = sortedTodos().filter((x) => !x.done).slice(0, 5);
     return `<div class="card"><div class="card-title"><span class="grow">✅ ${t('home.todos')}</span><button class="link" data-act="nav" data-to="tasks" data-tab="todo">${t('common.viewAll')}</button></div>
@@ -88,7 +98,8 @@ export const SECTION_IDS = Object.keys(SECTIONS);
 export function render() {
   const d = new Date();
   const h = S().settings.home;
-  const order = [...h.sections.filter((s) => SECTIONS[s]), ...SECTION_IDS.filter((s) => !h.sections.includes(s))].filter((s) => !h.hidden.includes(s));
+  const saved = h.sections.includes('study') ? h.sections : h.sections.flatMap((s) => (s === 'today' ? ['today', 'study'] : [s]));
+  const order = [...saved.filter((s) => SECTIONS[s]), ...SECTION_IDS.filter((s) => !saved.includes(s))].filter((s) => !h.hidden.includes(s));
   const dateStr = lang() === 'zh' ? `${d.getMonth() + 1}月${d.getDate()}日` : fmtDate(d, { short: true });
   return `<div class="page">
     <div class="topbar" style="min-height:40px;margin-bottom:0"><button class="me-chip grow" data-act="tab" data-to="me" aria-label="${esc(t('nav.me'))}">${avatarHTML(36)}<span class="small muted bold ellipsis">${esc(greeting())}</span></button>

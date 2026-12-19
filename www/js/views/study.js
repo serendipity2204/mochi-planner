@@ -9,7 +9,7 @@ import { thumbsHTML, hydrateThumbs, addAttachments, attachCtx } from '../attach.
 import { reschedule } from '../reminders.js';
 import { status as cloudStatus } from '../cloud.js';
 import * as timer from '../timer.js';
-import { study, prefs, planFor, ensurePlan, courseOf, unitOf, examsForCourse, targetOf, progress, unitLeft, setSessionDone, studyOn, buildSchedule, capacity, daysLeft } from '../study.js';
+import { study, prefs, planFor, ensurePlan, courseOf, unitOf, examsForCourse, targetOf, progress, unitLeft, unitNeed, paceOf, setSessionDone, studyOn, buildSchedule, capacity, daysLeft, autoReplan, rateSession } from '../study.js';
 import { aiOutline, readableFiles } from '../ai.js';
 
 const S = () => store.state;
@@ -59,7 +59,8 @@ export function renderPlan(params = {}) {
   const exams = examsForCourse(c.id).filter((e) => e.date >= dkey());
   const tg = p.id ? targetOf(p) : null;
   const pr = progress(p);
-  const totalMin = p.units.reduce((n, u) => n + (u.minutes || 0), 0);
+  const totalMin = p.units.reduce((n, u) => n + unitNeed(p, u), 0);
+  const pace = paceOf(p);
   const leftMin = p.units.reduce((n, u) => n + unitLeft(p, u), 0);
   const upcoming = p.sessions.filter((s) => !s.done && s.date >= dkey());
   const missed = p.sessions.filter((s) => !s.done && s.date < dkey()).length;
@@ -77,6 +78,7 @@ export function renderPlan(params = {}) {
       <div class="bold" style="font-size:1.2rem">${esc(courseName(c))}</div>${courseSub(c) ? `<div class="small">${esc(courseSub(c))}</div>` : ''}
       <div class="small" style="margin-top:6px">${tg ? `${tg.exam ? '📝 ' + t('study.examOn', { d: `${fmtDate(tg.date, { short: true })} ${weekdayShort(parseDate(tg.date).getDay())}` }) : '🏁 ' + t('study.untilOn', { d: `${fmtDate(tg.date, { short: true })} ${weekdayShort(parseDate(tg.date).getDay())}` })} · ${t('study.daysLeft', { n: Math.max(0, daysLeft(p)) })}` : t('study.setTargetFirst')}</div>
       ${p.units.length ? `<div class="progress" style="margin-top:10px;background:rgba(255,255,255,.35)"><i style="width:${pr * 100}%;background:#fff"></i></div><div class="tiny" style="margin-top:4px">${t('study.progressLine', { p: Math.round(pr * 100), left: fmtDuration(leftMin), total: fmtDuration(totalMin) })}</div>` : ''}
+      ${p.units.length && Math.abs(pace - 1) >= 0.05 ? `<div class="tiny" style="margin-top:2px">⚡ ${pace < 1 ? t('study.paceFast', { n: Math.round((1 - pace) * 100) }) : t('study.paceSlow', { n: Math.round((pace - 1) * 100) })}</div>` : ''}
     </div>
 
     <div class="card" style="margin-bottom:14px"><div class="card-title">🎯 ${t('study.step1')}</div>
@@ -95,7 +97,7 @@ export function renderPlan(params = {}) {
 
     <div class="card" style="margin-bottom:14px"><div class="card-title"><span class="grow">🧩 ${t('study.step3')}</span>${p.units.length ? `<span class="small muted">${p.units.filter((u) => u.done).length}/${p.units.length}</span>` : ''}</div>
       ${p.units.length ? `<div class="list">${p.units.map((u, i) => `<div class="item ${u.done ? 'done' : ''}"><button class="check ${u.done ? 'on' : ''}" data-act="study.unitDone" data-c="${c.id}" data-u="${u.id}">✓</button>
-        <button class="grow" style="text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0;min-width:0" data-act="study.unitEdit" data-c="${c.id}" data-u="${u.id}"><div class="title ellipsis">${i + 1}. ${esc(u.title)}</div><div class="sub ellipsis">${esc([t('study.aboutMin', { t: fmtDuration(u.minutes || 0) }), u.pages ? 'p. ' + u.pages : '', (u.topics || []).join('、')].filter(Boolean).join(' · '))}</div></button></div>`).join('')}</div>` : `<div class="small muted">${t('study.noUnits')}</div>`}
+        <button class="grow" style="text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0;min-width:0" data-act="study.unitEdit" data-c="${c.id}" data-u="${u.id}"><div class="title ellipsis">${i + 1}. ${esc(u.title)}</div><div class="sub ellipsis">${esc([unitNeed(p, u) !== (u.minutes || 0) ? t('study.aboutMinAdj', { t: fmtDuration(unitNeed(p, u)), e: fmtDuration(u.minutes || 0) }) : t('study.aboutMin', { t: fmtDuration(u.minutes || 0) }), u.pages ? 'p. ' + u.pages : '', (u.topics || []).join('、')].filter(Boolean).join(' · '))}</div></button></div>`).join('')}</div>` : `<div class="small muted">${t('study.noUnits')}</div>`}
       <form class="row" style="margin-top:10px" data-unitform="${c.id}"><input class="input grow" name="title" placeholder="${esc(t('study.unitPh'))}"><input class="input" name="minutes" type="number" min="10" max="600" step="5" value="60" style="width:78px" aria-label="${esc(t('study.minutes'))}"><button class="btn primary">＋</button></form>
       <div class="tiny muted" style="margin-top:4px">${t('study.unitFormHint')}</div>
     </div>
@@ -157,6 +159,7 @@ function prefsSheet() {
     if (!v.from || !v.to || v.to <= v.from) return fieldError(e.target, 'to', t('study.badWindow'));
     Object.assign(prefs(), { from: v.from, to: v.to, maxDay: Number(v.maxDay), block: Number(v.block), gap: Number(v.gap), when: v.when, remind: !!v.remind, rest: [...el.querySelectorAll('.daypick .on')].map((b) => +b.dataset.day) });
     commit('study'); reschedule(); closeSheet(); toast(t('study.prefsSaved')); rerender();
+    if (study().plans.some((p) => p.sessions.some((s) => !s.done))) confirmDialog(t('study.replanAllMsg'), { ok: t('study.rebuild') }).then((ok) => { if (!ok) return; for (const p of study().plans) if (targetOf(p) && p.sessions.some((s) => !s.done)) buildSchedule(p); commit('study'); reschedule(); rerender(); toast(t('study.replannedAll')); });
   });
 }
 
@@ -202,6 +205,7 @@ function busyForm(b) {
     if (isNew) study().busy.push(rec); else Object.assign(study().busy.find((x) => x.id === b.id), rec);
     commit('study'); closeSheet(); closeSheet(); busySheet(); rerender();
     toast(t('study.busySaved'));
+    runAutoReplan(); // sessions that now clash with this busy time move automatically
   });
 }
 
@@ -277,6 +281,25 @@ async function build(c) {
   } else { celebrate(); toast(t('study.built', { n: r.placed })); }
 }
 
+export function rateSheet(p, s) {
+  openSheet(`<div class="center"><div style="font-size:2.4rem">📖</div><h3 style="margin:6px 0">${t('study.rateTitle')}</h3>
+    <p class="small muted" style="margin:0 0 14px">${esc(sessTitle(p, s))}</p>
+    <div class="col" style="gap:8px"><button class="btn block" data-act="study.rate" data-p="${p.id}" data-s="${s.id}" data-r="fast">😄 ${t('study.rateFast')}</button>
+    <button class="btn block primary" data-act="study.rate" data-p="${p.id}" data-s="${s.id}" data-r="ok">🙂 ${t('study.rateOk')}</button>
+    <button class="btn block" data-act="study.rate" data-p="${p.id}" data-s="${s.id}" data-r="slow">😵 ${t('study.rateSlow')}</button>
+    <button class="btn ghost sm" data-act="sheet.close">${t('study.rateSkip')}</button></div>
+    <p class="tiny muted" style="margin-top:10px">${t('study.rateHint')}</p></div>`, { center: true, cls: 'dialog' });
+}
+/** Re-plan whatever needs it (missed sessions, clashes) and tell the user once. */
+export function runAutoReplan({ quiet = false } = {}) {
+  const ch = autoReplan().filter((x) => x.why !== 'tidy' || !quiet);
+  if (!ch.length) return;
+  commit('study'); reschedule();
+  const moved = ch.filter((x) => x.why !== 'tidy');
+  if (moved.length && !quiet) toast(t('study.autoReplanned', { c: moved.map((x) => courseName(courseOf(x.p))).join('、') }));
+  rerender();
+}
+
 function startFocus(p, s) {
   if (S().timer.running) { go('focus'); return toast(t('study.timerBusy')); }
   if (S().timer.mode !== 'focus' && timer.isIdle()) timer.setMode('focus');
@@ -321,6 +344,15 @@ on({
       if (!s.coined) { s.coined = true; S().rewards.coins = (S().rewards.coins || 0) + 5; toast('+5 🪙'); }
     }
     commit('study'); reschedule(); rerender();
+    if (s.done && s.kind !== 'review') rateSheet(p, s);
+  },
+  'study.rate': (el) => {
+    const p = study().plans.find((x) => x.id === el.dataset.p); if (!p) return;
+    const before = p.sessions.filter((x) => !x.done).length;
+    rateSession(p, el.dataset.s, el.dataset.r);
+    commit('study'); reschedule(); closeSheet(); rerender();
+    const after = p.sessions.filter((x) => !x.done).length;
+    toast(el.dataset.r === 'ok' ? t('study.rateThanks') : after > before ? t('study.rateMore', { n: after - before }) : after < before ? t('study.rateLess', { n: before - after }) : t('study.rateAdjusted'));
   },
   'study.focus': (el) => { const p = study().plans.find((x) => x.id === el.dataset.p); const s = p?.sessions.find((x) => x.id === el.dataset.s); if (s) startFocus(p, s); },
   'study.reset': async (el) => {

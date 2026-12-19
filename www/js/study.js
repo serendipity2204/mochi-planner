@@ -38,11 +38,15 @@ export function targetOf(p) {
 
 // ---------- progress ----------
 const doneMin = (p, unitId) => p.sessions.filter((s) => s.done && s.unitId === unitId).reduce((n, s) => n + s.minutes, 0);
-export const unitLeft = (p, u) => (u.done ? 0 : Math.max(0, (u.minutes || 0) - doneMin(p, u.id)));
+/** How fast this student goes compared with the estimates (learned from "how did it go?"): 0.8 = 20% faster. */
+export const paceOf = (p) => Math.max(0.5, Math.min(2, Number(p.pace) || 1));
+/** Minutes a unit really needs: the estimate × your pace, plus any extra time added when it wasn't finished. */
+export const unitNeed = (p, u) => Math.max(10, Math.round(((u.minutes || 0) * paceOf(p) + (u.extra || 0)) / 5) * 5);
+export const unitLeft = (p, u) => (u.done ? 0 : Math.max(0, unitNeed(p, u) - doneMin(p, u.id)));
 export function progress(p) {
-  const total = p.units.reduce((n, u) => n + (u.minutes || 0), 0);
+  const total = p.units.reduce((n, u) => n + unitNeed(p, u), 0);
   if (!total) return 0;
-  return Math.min(1, p.units.reduce((n, u) => n + ((u.minutes || 0) - unitLeft(p, u)), 0) / total);
+  return Math.min(1, p.units.reduce((n, u) => n + (unitNeed(p, u) - unitLeft(p, u)), 0) / total);
 }
 export function setSessionDone(p, sid, done) {
   const s = p.sessions.find((x) => x.id === sid);
@@ -52,7 +56,7 @@ export function setSessionDone(p, sid, done) {
     const u = unitOf(p, s.unitId);
     if (u) {
       const parts = p.sessions.filter((x) => x.unitId === u.id);
-      u.done = parts.length > 0 && parts.every((x) => x.done) && doneMin(p, u.id) >= (u.minutes || 0) - 5;
+      u.done = parts.length > 0 && parts.every((x) => x.done) && doneMin(p, u.id) >= unitNeed(p, u) - 5;
     }
   }
 }
@@ -83,8 +87,8 @@ export function busyOn(date, skipPlan = null) {
     if (b.date ? b.date === k : (b.days || []).includes(wd)) out.push([toMin(b.start), toMin(b.end) || 24 * 60]);
   }
   for (const p of study().plans) {
-    if (p === skipPlan) continue;
-    for (const s of p.sessions) if (s.date === k) out.push([toMin(s.start), toMin(s.end)]);
+    // the plan being re-planned only blocks the sessions already finished
+    for (const s of p.sessions) if (s.date === k && (p !== skipPlan || s.done)) out.push([toMin(s.start), toMin(s.end)]);
   }
   for (const td of S().todos) if (!td.done && td.due === k && td.time) out.push([toMin(td.time) - 30, toMin(td.time)]);
   if (k === dkey()) { const n = new Date(); out.push([0, n.getHours() * 60 + n.getMinutes() + 10]); }
@@ -98,7 +102,7 @@ export function freeSlots(date, skipPlan = null) {
   }
   return slots.filter(([s, e]) => e - s >= 20);
 }
-const otherStudyMin = (date, skipPlan) => study().plans.filter((p) => p !== skipPlan).reduce((n, p) => n + p.sessions.filter((s) => s.date === dkey(date)).reduce((m, s) => m + s.minutes, 0), 0);
+const otherStudyMin = (date, skipPlan) => study().plans.reduce((n, p) => n + p.sessions.filter((s) => s.date === dkey(date) && (p !== skipPlan || s.done)).reduce((m, s) => m + s.minutes, 0), 0);
 
 // ---------- the scheduler ----------
 /**
@@ -152,7 +156,7 @@ export function buildSchedule(p) {
       if (k < 0) break;
       const [s, e] = slots[k];
       const start = P.when === 'late' ? e - c.minutes : s;
-      p.sessions.push({ id: uid(), unitId: c.unitId, kind: c.kind || 'study', date: dkey(d), start: fromMin(start), end: fromMin(start + c.minutes), minutes: c.minutes, part: c.part, parts: c.parts, done: false });
+      p.sessions.push({ id: `ss-${p.id}-${dkey(d)}-${fromMin(start).replace(':', '')}`, unitId: c.unitId, kind: c.kind || 'study', date: dkey(d), start: fromMin(start), end: fromMin(start + c.minutes), minutes: c.minutes, part: c.part, parts: c.parts, done: false });
       if (P.when === 'late') slots[k] = [s, start - (Number(P.gap) || 0)]; else slots[k] = [start + c.minutes + (Number(P.gap) || 0), e];
       if (slots[k][1] - slots[k][0] < 15) slots.splice(k, 1);
       used += c.minutes; ci++; placed++;
@@ -177,3 +181,56 @@ export function capacity(p) {
   return n;
 }
 export const daysLeft = (p) => { const tg = targetOf(p); return tg ? daysBetween(new Date(), tg.lastDay) + 1 : 0; };
+
+// ---------- keeping plans up to date ----------
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+/** Drop unfinished sessions that overlap another one of the same plan (can happen after two devices re-plan at once). */
+export function tidy(p) {
+  const keep = [];
+  const sorted = [...p.sessions].sort((a, b) => (b.done - a.done) || a.id.localeCompare(b.id));
+  for (const s of sorted) {
+    const clash = keep.some((k) => k.date === s.date && toMin(s.start) < toMin(k.end) && toMin(s.end) > toMin(k.start));
+    if (!clash || s.done) keep.push(s);
+  }
+  const changed = keep.length !== p.sessions.length;
+  if (changed) p.sessions = keep.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  return changed;
+}
+/** Why a plan should be re-planned: sessions missed on earlier days, or upcoming ones now clashing with a class / busy time. */
+export function replanReason(p) {
+  const tg = targetOf(p);
+  if (!tg || startOfDay(tg.lastDay) < startOfDay(new Date())) return '';
+  const today = dkey();
+  if (p.sessions.some((s) => !s.done && s.date < today)) return 'missed';
+  if (p.sessions.some((s) => !s.done && s.date > dkey(tg.lastDay))) return 'moved'; // the exam / target date moved earlier
+  for (const s of p.sessions) {
+    if (s.done || s.date < today || (s.date === today && toMin(s.start) <= nowMin())) continue;
+    const busy = busyOn(parseDate(s.date), p).filter(([a]) => !(s.date === today && a === 0));
+    if (busy.some(([a, b]) => toMin(s.start) < b && toMin(s.end) > a)) return 'clash';
+  }
+  if (p.units.some((u) => unitLeft(p, u) >= 10) && !p.sessions.some((s) => !s.done && s.date >= today) && p.sessions.length) return 'more';
+  return '';
+}
+/** Re-plan every plan that needs it. Returns the plans that changed. */
+export function autoReplan() {
+  const changed = [];
+  for (const p of study().plans) {
+    const tidied = tidy(p);
+    const why = replanReason(p);
+    if (why) { const r = buildSchedule(p); if (!r.error) changed.push({ p, why, r }); }
+    else if (tidied) changed.push({ p, why: 'tidy', r: null });
+  }
+  return changed;
+}
+/** "How did it go?" after a session: adjusts the pace (and adds time if the unit wasn't finished), then re-plans. */
+export function rateSession(p, sid, rating) {
+  const s = p.sessions.find((x) => x.id === sid);
+  if (!s) return;
+  s.rating = rating;
+  const target = { fast: 0.75, ok: 1, slow: 1.3 }[rating] || 1;
+  p.pace = Math.round((paceOf(p) * 0.7 + target * 0.3) * 100) / 100;
+  const u = s.unitId && unitOf(p, s.unitId);
+  if (u && rating === 'slow') { u.extra = (u.extra || 0) + Math.max(15, Math.round(s.minutes * 0.5 / 5) * 5); u.done = false; }
+  if (u && rating === 'fast' && p.sessions.filter((x) => x.unitId === u.id && !x.done).length === 0) u.done = true;
+  if (targetOf(p)) buildSchedule(p);
+}
