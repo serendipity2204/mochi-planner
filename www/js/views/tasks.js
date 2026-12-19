@@ -5,7 +5,7 @@ import { t, fmtTime, fmtDate, relDay, fmtDuration, fmtCountdown } from '../i18n.
 import { esc, uid, dkey, addDays, parseDate, daysBetween } from '../utils.js';
 import { on, go, rerender, openSheet, closeSheet, sheetHead, confirmDialog, toast, formData, fieldError, field, input, select, empty, celebrate, tap, topSheet } from '../ui.js';
 import { courseInput } from '../combo.js';
-import { sortedAssignments, assignmentProgress, assignmentStatus, isComplete, urgency, dueAt, courseOptions, courseColorByKey, sortedExams, examAt, examDaysLeft, examPlanProgress, sortedTodos, focusedOn } from '../data.js';
+import { sortedAssignments, assignmentProgress, assignmentStatus, isComplete, urgency, dueAt, courseOptions, courseColorByKey, sortedExams, examAt, examDaysLeft, examPlanProgress, sortedTodos, focusedOn, courseByKey } from '../data.js';
 import { thumbsHTML, hydrateThumbs, addAttachments, attachCtx } from '../attach.js';
 import { voiceParse } from '../voice.js';
 import { reschedule } from '../reminders.js';
@@ -217,6 +217,7 @@ function examDetailHTML(e) {
       <div class="big-count" style="color:${n <= 3 && !past ? 'var(--red)' : 'var(--primary)'}">${past ? '✓' : n === 0 ? t('exam.today') : n}</div>
       ${!past && n > 0 ? `<div class="small muted bold">${t('exam.daysLeft')} · ${fmtCountdown(examAt(e) - Date.now())}</div>` : ''}
       <div style="margin-top:8px" class="bold">${fmtDate(e.date, { weekday: true })} ${fmtTime(e.time || '09:00')}</div>${e.location ? `<div class="small muted">📍 ${esc(e.location)}</div>` : ''}</div>
+    ${courseByKey(e.course) ? `<button class="btn block" style="margin-bottom:12px" data-act="study.from" data-id="${courseByKey(e.course).id}" data-exam="${e.id}">📖 ${t('study.planForExam')}</button>` : ''}
     <div class="card" style="margin-bottom:12px"><div class="card-title"><span class="grow">⏱️ ${t('exam.studyTime')}</span><button class="btn sm" data-act="focus.for" data-tt="exam" data-tid="${e.id}" data-label="${esc(e.course)}">${t('focus.start')}</button></div>
       <div class="row"><b class="grow">${fmtDuration(studied)}${goal ? ` / ${fmtDuration(goal * 60)}` : ''}</b>${goal ? `<span class="small muted">${Math.min(100, Math.round(studied / (goal * 60) * 100))}%</span>` : ''}</div>
       ${goal ? `<div class="progress" style="margin-top:8px"><i style="width:${Math.min(100, studied / (goal * 60) * 100)}%"></i></div>` : `<div class="tiny muted">${t('exam.goalHint')}</div>`}</div>

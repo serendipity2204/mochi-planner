@@ -70,6 +70,7 @@ export function dayList(d, { compact = false } = {}) {
   for (const x of e.exams) rows.push(`<button class="item" data-act="exam.open" data-id="${x.id}"><span class="bar" style="background:var(--red)"></span><div class="grow"><div class="title">📝 ${esc(x.course)}</div><div class="sub">${t('exam.exam')} · ${esc(x.location || '')}</div></div><div class="right"><b style="color:var(--red)">${fmtTime(x.time || '09:00')}</b></div></button>`);
   for (const a of e.assignments) rows.push(`<button class="item" data-act="asg.open" data-id="${a.id}"><span class="dot ${assignmentStatus(a)}"></span><div class="grow"><div class="title ellipsis">${esc(a.title)}</div><div class="sub">${t('asg.due')} ${fmtTime(a.dueTime || '23:59')} ${a.course ? '· ' + esc(a.course) : ''}</div></div></button>`);
   for (const p of e.plan) rows.push(`<button class="item ${p.done ? 'done' : ''}" data-act="exam.open" data-id="${p.exam.id}"><span>📖</span><div class="grow"><div class="title ellipsis">${esc(p.title)}</div><div class="sub">${t('exam.studyPlan')} · ${esc(p.exam.course)}</div></div></button>`);
+  for (const x of e.study) rows.push(`<button class="item ${x.s.done ? 'done' : ''}" data-act="study.open" data-id="${x.p.courseId}"><span class="bar" style="background:${x.c ? courseColor(x.c) : 'var(--primary)'}"></span><div class="grow"><div class="title ellipsis">📖 ${esc(x.s.kind === 'review' ? t('study.review') : x.u?.title || t('study.unit'))}${x.s.parts > 1 ? ` (${x.s.part}/${x.s.parts})` : ''}</div><div class="sub ellipsis">${t('study.title')} · ${esc(x.c ? x.c.name || x.c.code : '')}</div></div><div class="right"><b style="color:var(--text)">${fmtTime(x.s.start)}</b><br>${fmtTime(x.s.end)}</div></button>`);
   for (const td of e.todos) rows.push(`<div class="item ${td.done ? 'done' : ''}"><button class="check round ${td.done ? 'on' : ''}" data-act="todo.toggle" data-id="${td.id}">✓</button><div class="grow title">${esc(td.title)}</div></div>`);
   if (!rows.length) return compact ? `<div class="empty">${t('cal.free')}</div>` : empty(t('cal.free'), 'sleep');
   return `<div class="list">${rows.join('')}</div>`;
@@ -244,6 +245,7 @@ function openCourse(id) {
       ${row('⏰', t('course.remind'), leadsText(leadsOf(c, 'class')))}
       ${row('📚', t('nav.tasks'), t('course.related', { a: related.length, e: exams.length }))}
     </div>
+    <button class="btn block" style="margin-top:12px" data-act="study.from" data-id="${c.id}">📖 ${t('study.title')}</button>
     <div class="sheet-actions"><button class="btn danger" data-act="course.delete" data-id="${c.id}">${t('common.delete')}</button><button class="btn" data-act="asg.addFor" data-course="${esc(c.code || c.name)}">＋ ${t('asg.short')}</button><button class="btn primary" data-act="course.edit" data-id="${c.id}">${t('common.edit')}</button></div>`);
 }
 

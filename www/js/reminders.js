@@ -69,6 +69,18 @@ export function buildReminders(now = new Date()) {
       }
     }
   }
+  // study plan sessions: 10 minutes before
+  if (st.study?.prefs?.remind !== false) {
+    for (const p of st.study?.plans || []) {
+      const c = st.courses.find((x) => x.id === p.courseId);
+      for (const s of p.sessions) {
+        if (s.done) continue;
+        const u = p.units.find((x) => x.id === s.unitId);
+        const what = s.kind === 'review' ? t('study.review') : u?.title || t('study.unit');
+        push(`s|${s.id}`, new Date(at(s.date, s.start) - 10 * 60000), t('notif.studyTitle', { what }), t('notif.studyBody', { course: c ? c.name || c.code : '', time: fmtTime(s.start), end: fmtTime(s.end) }), 'study');
+      }
+    }
+  }
   if (n.todo) {
     for (const td of st.todos) {
       if (td.done || !td.due) continue;

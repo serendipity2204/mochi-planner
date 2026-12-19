@@ -10,3 +10,13 @@ Free Cloudflare plan, no credit card.
 5. Put the worker URL in `www/js/config.js` → `PUSH.url`.
 
 The matching public key is already in `worker.js` and `www/js/config.js`. Never commit the private key.
+
+## AI study plans (Gemini)
+
+1. Get a free API key at https://aistudio.google.com/apikey (Create API key).
+2. Cloudflare → Workers → `mochi-push` → Settings → Variables and Secrets → Add → type **Secret**, name `GEMINI_KEY`, value = the key → Deploy.
+3. Replace the Worker code with the latest `worker.js` and Deploy.
+4. Open the Worker URL in a browser — it should show `"ai": true`.
+
+Optional: add a plain variable `GEMINI_MODEL` to use another model (default `gemini-4-hydrogen`).
+Each signed-in user can run the AI 30 times per day (counted in the `REMINDERS` KV).

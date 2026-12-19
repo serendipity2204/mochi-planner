@@ -191,6 +191,7 @@ export function eventsOn(date) {
     exams: S().exams.filter((e) => e.date === k),
     todos: S().todos.filter((t) => t.due === k),
     plan: S().exams.flatMap((e) => (e.plan || []).filter((p) => p.date === k).map((p) => ({ ...p, exam: e }))),
+    study: (S().study?.plans || []).flatMap((p) => p.sessions.filter((s) => s.date === k).map((s) => ({ s, p, u: p.units.find((u) => u.id === s.unitId), c: S().courses.find((c) => c.id === p.courseId) }))).sort((a, b) => a.s.start.localeCompare(b.s.start)),
   };
 }
 

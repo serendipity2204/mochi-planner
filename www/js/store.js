@@ -133,6 +133,7 @@ export function fileRefs() {
   const add = (ids, label) => (ids || []).forEach((id) => refs.set(id, label));
   store.state.assignments.forEach((a) => add(a.files, a.title));
   store.state.notes.forEach((n) => add(n.files, n.title));
+  (store.state.study?.plans || []).forEach((p) => add(p.files, 'study'));
   return refs;
 }
 

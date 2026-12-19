@@ -26,7 +26,8 @@ const dyn = {
   'voice.prompt.': ['course','assignment','exam','todo'], 'voice.example.': ['course','assignment','exam','todo'], 'doc.': ['privacy','terms'], 'about.': ['privacy','terms','licenses'],
   'acc.': ['none','bow','flower','glasses','scarf','headphones','partyhat','crown','gradcap'], 'expr.': ['happy','smile','wink','love','star','cool'],
   'cloud.state.': ['signedOut','loading','syncing','synced','error','offline'], 'cloud.': ['login','register'],
-  'err.': ['friendBadCode','friendSelf','friendAlready','friendPending','fbInvalidEmail','fbWrongLogin','fbEmailInUse','fbWeakPassword','fbTooMany','offline','fbRecentLogin','cancelled','fbPopupBlocked','fbCredInUse','fbAlreadyLinked','fbProviderOff','fbDomain','fbUserMismatch','fbRules','fbGoogleConfig','fbGeneric','fbTooLarge','fbNotSignedIn','speechUnavailable','micDenied','speechFailed','ocrLoad','offlineOCR','ocrFailed','invalidBackup','notFound','saveFailed','generic'],
+  'err.': ['friendBadCode','friendSelf','friendAlready','friendPending','fbInvalidEmail','fbWrongLogin','fbEmailInUse','fbWeakPassword','fbTooMany','offline','fbRecentLogin','cancelled','fbPopupBlocked','fbCredInUse','fbAlreadyLinked','fbProviderOff','fbDomain','fbUserMismatch','fbRules','fbGoogleConfig','fbGeneric','fbTooLarge','fbNotSignedIn','speechUnavailable','micDenied','speechFailed','ocrLoad','offlineOCR','ocrFailed','invalidBackup','notFound','saveFailed','generic','aiNeedLogin','aiNotSetup','aiNoFiles','aiTooBig','aiTimeout','aiLimit','aiFailed'],
+  'study.err.': ['noTarget','tooLate'],
 };
 for (const [p, list] of Object.entries(dyn)) list.forEach((x) => used.add(p + x));
 for (const g of ['schedule','ocr','voice','asg','exam','focus','backup','lang']) { used.add(`guide.${g}.q`); used.add(`guide.${g}.a`); }

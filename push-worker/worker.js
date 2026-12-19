@@ -2,6 +2,10 @@
 // Sends Web Push notifications (iPhone home-screen app / browsers) for friend messages and class reminders.
 // Setup: paste this file into a Cloudflare Worker and add ONE secret named VAPID_PRIVATE.
 // Class / assignment reminders for iPhone also need: a KV namespace bound as REMINDERS and a Cron Trigger "* * * * *".
+// AI study plans (split a textbook into chapters) need a secret named GEMINI_KEY (free key from aistudio.google.com).
+// Optional: a variable GEMINI_MODEL to use another model (default below).
+const GEMINI_MODEL = 'gemini-4-hydrogen';
+const AI_DAILY_LIMIT = 30; // per user per day
 const FIREBASE_PROJECT = 'mochi-planner-f9a9c';
 const VAPID_X = 'up6wfmGcoFTuvVAKiBdMECN6mY7_FLeLPjzeXm9CzBQ';
 const VAPID_Y = '3JP8nh_PgcBEMO5axM1qEPybwd8ZfCcj_CcZa3FQkd8';
@@ -128,6 +132,79 @@ async function runDue(env, end) {
   }
 }
 
+// ---------- AI: split study material into units (Gemini) ----------
+const OUTLINE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    units: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          title: { type: 'STRING' },
+          pages: { type: 'STRING' },
+          minutes: { type: 'INTEGER' },
+          topics: { type: 'ARRAY', items: { type: 'STRING' } },
+        },
+        required: ['title', 'minutes'],
+      },
+    },
+  },
+  required: ['units'],
+};
+function outlinePrompt(course, lang, hint) {
+  const zh = String(lang || '').startsWith('zh');
+  return [
+    'You are a study planner for a university student.',
+    `Course: ${String(course || '').slice(0, 120) || 'unknown'}.`,
+    'The attached files are study material (textbook pages, a table of contents, lecture slides or notes).',
+    'Split ALL of the material into study units in the order it should be studied (normally the chapter / section / lecture order).',
+    'Use chapters or lectures as units; split a very long chapter into parts (Part 1, Part 2) so no unit needs more than about 3 hours.',
+    'For each unit give: title (keep the chapter number and the original wording of the material), pages (e.g. "12-30", empty if unknown),',
+    'minutes = realistic time for an average student to study it properly (read, understand, make notes, try a few questions), between 20 and 240,',
+    'topics = 2 to 5 short key topics.',
+    'If only a table of contents is given, estimate from the page ranges (about 4 to 6 minutes per textbook page, 2 to 3 minutes per lecture slide).',
+    'Return at most 40 units. "title" at the top level is the name of the book / material.',
+    zh ? 'Write topics in Simplified Chinese unless the material is in English; keep unit titles as written in the material.' : 'Write topics in the language of the material.',
+    hint ? `Extra instructions from the student: ${String(hint).slice(0, 300)}` : '',
+  ].filter(Boolean).join('\n');
+}
+async function callGemini(env, body) {
+  const model = env.GEMINI_MODEL || GEMINI_MODEL;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY }, body: JSON.stringify(body),
+  });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+async function aiOutline(env, uid, d) {
+  if (env.REMINDERS) {
+    const key = `ai:${uid}:${new Date().toISOString().slice(0, 10)}`;
+    const n = Number(await env.REMINDERS.get(key)) || 0;
+    if (n >= AI_DAILY_LIMIT) return json({ error: 'daily limit reached' }, 429);
+    await env.REMINDERS.put(key, String(n + 1), { expirationTtl: 2 * 86400 });
+  }
+  const files = (Array.isArray(d.files) ? d.files : []).slice(0, 20)
+    .filter((f) => f && typeof f.data === 'string' && /^(application\/pdf|image\/(png|jpeg|webp|heic|heif)|text\/(plain|markdown))$/.test(f.mime));
+  if (!files.length) return json({ error: 'no readable files' }, 400);
+  if (files.reduce((n, f) => n + f.data.length, 0) > 20e6) return json({ error: 'files too large' }, 413);
+  const parts = [...files.map((f) => ({ inlineData: { mimeType: f.mime, data: f.data } })), { text: outlinePrompt(d.course, d.lang, d.hint) }];
+  const body = { contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: OUTLINE_SCHEMA, thinkingConfig: { thinkingLevel: 'low' } } };
+  let res = await callGemini(env, body);
+  if (res.status === 400) { delete body.generationConfig.thinkingConfig; res = await callGemini(env, body); }
+  if (res.status !== 200) return json({ error: res.data?.error?.message || 'gemini error ' + res.status }, res.status === 429 ? 429 : 502);
+  const text = (res.data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  let out;
+  try { out = JSON.parse(text); } catch { return json({ error: 'bad ai answer' }, 502); }
+  const units = (Array.isArray(out.units) ? out.units : []).slice(0, 40).map((u) => ({
+    title: String(u.title || '').slice(0, 120),
+    pages: String(u.pages || '').slice(0, 30),
+    minutes: Math.max(15, Math.min(300, Math.round(Number(u.minutes) || 60))),
+    topics: (Array.isArray(u.topics) ? u.topics : []).slice(0, 6).map((x) => String(x).slice(0, 60)),
+  })).filter((u) => u.title);
+  return json({ ok: true, title: String(out.title || '').slice(0, 120), units });
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runDue(env, event.scheduledTime || Date.now()));
@@ -135,14 +212,18 @@ export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url);
-    if (req.method === 'GET') return json({ ok: true, app: 'mochi-push', ready: !!env.VAPID_PRIVATE, reminders: !!env.REMINDERS, publicKey: VAPID_PUBLIC });
-    if (req.method !== 'POST' || !['/send', '/schedule'].includes(url.pathname)) return json({ error: 'not found' }, 404);
-    if (!env.VAPID_PRIVATE) return json({ error: 'VAPID_PRIVATE secret is missing' }, 500);
+    if (req.method === 'GET') return json({ ok: true, app: 'mochi-push', ready: !!env.VAPID_PRIVATE, reminders: !!env.REMINDERS, ai: !!env.GEMINI_KEY, publicKey: VAPID_PUBLIC });
+    if (req.method !== 'POST' || !['/send', '/schedule', '/ai/outline'].includes(url.pathname)) return json({ error: 'not found' }, 404);
     let from;
     try { from = await verifyIdToken((req.headers.get('Authorization') || '').replace(/^Bearer /, '')); }
     catch (e) { return json({ error: 'unauthorized' }, 401); }
     let d;
     try { d = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
+    if (url.pathname === '/ai/outline') {
+      if (!env.GEMINI_KEY) return json({ error: 'GEMINI_KEY secret is missing' }, 501);
+      try { return await aiOutline(env, from, d); } catch (e) { return json({ error: String(e.message || e) }, 500); }
+    }
+    if (!env.VAPID_PRIVATE) return json({ error: 'VAPID_PRIVATE secret is missing' }, 500);
     if (url.pathname === '/schedule') {
       if (!env.REMINDERS) return json({ error: 'REMINDERS KV binding is missing' }, 501);
       return json({ ok: true, saved: await saveSchedule(env, from, d) });

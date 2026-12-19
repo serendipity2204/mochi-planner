@@ -7,6 +7,7 @@ import { on, go, rerender, openSheet, closeSheet, sheetHead, toast, promptDialog
 import { pigSVG, ACCESSORIES, EXPRESSIONS } from '../pig.js';
 import { pigProps, focusOn, sessionsOn, streak, totalFocus, isUnlocked, courseOptions, pendingAssignments, upcomingExams, sortedTodos, focusedOn } from '../data.js';
 import * as timer from '../timer.js';
+import { findSession, setSessionDone, study } from '../study.js';
 import { playSound, SOUNDS } from '../native.js';
 
 const S = () => store.state;
@@ -119,6 +120,7 @@ function rewardSheet(d) {
     <h2 style="margin:8px 0">${t('focus.rewardTitle')}</h2>
     <p class="muted" style="margin:0 0 12px">${t('focus.rewardBody', { min: d.minutes, coins: d.coins })}</p>
     ${d.unlocked ? `<div class="badge green" style="margin-bottom:12px">🎁 ${t('focus.newUnlock')}</div>` : ''}
+    ${d.target?.type === 'study' && findSession(d.target.id) && !findSession(d.target.id).s.done ? `<button class="btn block" style="margin-bottom:10px" data-act="focus.doneStudy" data-id="${esc(d.target.id)}">✅ ${t('focus.markStudyDone')}</button>` : ''}
     ${d.target?.type === 'todo' && S().todos.some((x) => x.id === d.target.id && !x.done) ? `<button class="btn block" style="margin-bottom:10px" data-act="focus.doneTarget" data-id="${esc(d.target.id)}">✅ ${t('focus.markTodoDone')}</button>` : ''}
     <div class="row"><button class="btn grow" data-act="sheet.close">${t('common.close')}</button>${d.unlocked ? `<button class="btn grow" data-act="pig.wardrobe">👗 ${t('pig.wardrobe')}</button>` : ''}<button class="btn primary grow" data-act="timer.startNext">${t('focus.takeBreak')}</button></div></div>`, { center: true, cls: 'dialog' });
   if (currentRoute().name === 'focus') rerender();
@@ -147,12 +149,15 @@ function settingsSheet() {
 }
 
 // ---- What to focus on: an assignment, exam, to-do, a course, or your own label ----
-const TT = { asg: '📝', exam: '📚', todo: '✅' };
+const TT = { asg: '📝', exam: '📚', todo: '✅', study: '📖' };
+const studyTitle = (x) => (x.s.kind === 'review' ? t('study.review') : x.u?.title || t('study.unit')) + (x.s.parts > 1 ? ` (${x.s.part}/${x.s.parts})` : '');
+const studyCourse = (x) => { const c = S().courses.find((y) => y.id === x.p.courseId); return c ? c.name || c.code : ''; };
 const asgSub = (a) => [a.course, a.dueDate ? `${t('asg.due')} ${fmtDate(a.dueDate, { short: true })}` : ''].filter(Boolean).join(' · ');
 export function targetInfo(tg) {
   if (!tg?.id) return null;
   if (tg.type === 'asg') { const a = S().assignments.find((x) => x.id === tg.id); return a && { icon: TT.asg, title: a.title, sub: asgSub(a), label: a.title }; }
   if (tg.type === 'exam') { const e = S().exams.find((x) => x.id === tg.id); return e && { icon: TT.exam, title: e.course + (e.title ? ' · ' + e.title : ''), sub: `${t('focus.tExam')} · ${fmtDate(e.date, { short: true })}`, label: e.course }; }
+  if (tg.type === 'study') { const x = findSession(tg.id); return x && { icon: TT.study, title: studyTitle(x), sub: `${t('study.title')} · ${studyCourse(x)}`, label: studyTitle(x) }; }
   if (tg.type === 'todo') { const x = S().todos.find((y) => y.id === tg.id); return x && { icon: TT.todo, title: x.title, sub: [t('focus.tTodo'), x.due ? fmtDate(x.due, { short: true }) : ''].filter(Boolean).join(' · '), label: x.title }; }
   return null;
 }
@@ -169,13 +174,20 @@ let pickTab = 'asg';
 function labelSheet() {
   const tm = S().timer;
   if (tm.target?.type) pickTab = tm.target.type;
-  const tabs = [['asg', t('focus.tAsg')], ['exam', t('focus.tExam')], ['todo', t('focus.tTodo')], ['other', t('focus.tOther')]];
+  else if (study().plans.some((p) => p.sessions.some((s) => !s.done && s.date >= dkey()))) pickTab = 'study';
+  const tabs = [['study', t('focus.tStudy')], ['asg', t('focus.tAsg')], ['exam', t('focus.tExam')], ['todo', t('focus.tTodo')], ['other', t('focus.tOther')]];
   const item = (type, id, icon, title, sub, label) => {
     const on = tm.target?.type === type && tm.target?.id === id;
     const mins = focusedOn(type, id, type === 'exam' ? label : '');
     return `<button class="pick-row ${on ? 'on' : ''}" data-tt="${type}" data-tid="${esc(id)}" data-lbl="${esc(label)}"><span class="ft-ic">${icon}</span><span class="ft-txt"><b>${esc(title)}</b><small>${esc(sub)}${mins ? ` · ⏱️ ${esc(fmtDuration(mins))}` : ''}</small></span>${on ? '<span class="pick-on">✓</span>' : ''}</button>`;
   };
   const list = () => {
+    if (pickTab === 'study') {
+      const today = dkey();
+      const L = study().plans.flatMap((p) => p.sessions.filter((s) => !s.done && s.date >= today).map((s) => ({ s, p, u: p.units.find((u) => u.id === s.unitId) })))
+        .sort((a, b) => (a.s.date + a.s.start).localeCompare(b.s.date + b.s.start)).slice(0, 12);
+      return L.length ? L.map((x) => item('study', x.s.id, TT.study, studyTitle(x), `${studyCourse(x)} · ${fmtDate(x.s.date, { short: true })} ${fmtTime(x.s.start)}`, studyTitle(x))).join('') : `<div class="empty-mini">${t('focus.noStudy')}</div>`;
+    }
     if (pickTab === 'asg') { const L = pendingAssignments(); return L.length ? L.map((a) => item('asg', a.id, TT.asg, a.title, asgSub(a), a.title)).join('') : `<div class="empty-mini">${t('focus.noAsg')}</div>`; }
     if (pickTab === 'exam') { const L = upcomingExams(); return L.length ? L.map((e) => item('exam', e.id, TT.exam, e.course + (e.title ? ' · ' + e.title : ''), `${fmtDate(e.date, { short: true })} ${fmtTime(e.time || '09:00')}`, e.course)).join('') : `<div class="empty-mini">${t('focus.noExam')}</div>`; }
     if (pickTab === 'todo') { const L = sortedTodos().filter((x) => !x.done); return L.length ? L.map((x) => item('todo', x.id, TT.todo, x.title, x.due ? fmtDate(x.due, { short: true }) : t('todo.noDue'), x.title)).join('') : `<div class="empty-mini">${t('focus.noTodo')}</div>`; }
@@ -256,6 +268,12 @@ on({
       timer.setTarget(el.dataset.tt ? { type: el.dataset.tt, id: el.dataset.tid } : null, el.dataset.label || '');
     }
     go('focus');
+  },
+  'focus.doneStudy': (el) => {
+    const x = findSession(el.dataset.id);
+    if (x && !x.s.done) { setSessionDone(x.p, x.s.id, true); if (!x.s.coined) { x.s.coined = true; S().rewards.coins = (S().rewards.coins || 0) + 5; } }
+    if (S().timer.target?.id === el.dataset.id) timer.setTarget(null, '');
+    commit('study'); closeSheet(); toast('✓ ' + t('focus.studyDone')); rerender();
   },
   'focus.doneTarget': (el) => {
     const x = S().todos.find((y) => y.id === el.dataset.id);
