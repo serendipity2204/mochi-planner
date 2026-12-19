@@ -6,6 +6,14 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 import org.json.JSONObject;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.util.Iterator;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -28,6 +36,46 @@ public class WidgetBridgePlugin extends Plugin {
         ctx.getSharedPreferences(WidgetData.PREFS, Context.MODE_PRIVATE).edit().putString(WidgetData.KEY, data).apply();
         WidgetData.refreshAll(ctx);
         call.resolve();
+    }
+
+    /** Save a PNG/JPEG into the phone's Gallery (Pictures/糯糯学伴). No permission needed on Android 10+. */
+    @PluginMethod
+    public void saveImage(PluginCall call) {
+        String data = call.getString("data");
+        String name = call.getString("name", "mochi-" + System.currentTimeMillis() + ".png");
+        String mime = call.getString("mime", "image/png");
+        if (data == null) { call.reject("missing data"); return; }
+        try {
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            Context ctx = getContext();
+            String uri;
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                v.put(MediaStore.Images.Media.MIME_TYPE, mime);
+                v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/糯糯学伴");
+                v.put(MediaStore.Images.Media.IS_PENDING, 1);
+                Uri u = ctx.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (u == null) throw new Exception("insert failed");
+                try (OutputStream os = ctx.getContentResolver().openOutputStream(u)) { os.write(bytes); }
+                v.clear();
+                v.put(MediaStore.Images.Media.IS_PENDING, 0);
+                ctx.getContentResolver().update(u, v, null, null);
+                uri = u.toString();
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "MochiPlanner");
+                if (!dir.exists()) dir.mkdirs();
+                File f = new File(dir, name);
+                try (FileOutputStream os = new FileOutputStream(f)) { os.write(bytes); }
+                android.media.MediaScannerConnection.scanFile(ctx, new String[] { f.getAbsolutePath() }, new String[] { mime }, null);
+                uri = Uri.fromFile(f).toString();
+            }
+            JSObject r = new JSObject();
+            r.put("uri", uri);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("save failed: " + e.getMessage());
+        }
     }
 
     @PluginMethod

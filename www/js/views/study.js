@@ -102,6 +102,8 @@ export function renderPlan(params = {}) {
       <div class="tiny muted" style="margin-top:4px">${t('study.unitFormHint')}</div>
     </div>
 
+    ${p.units.some((u) => u.quiz) ? `<div class="card" style="margin-bottom:14px"><div class="card-title">📚 ${t('study.quizReview')}</div><div class="small muted" style="margin-bottom:8px">${t('study.quizReviewSub')}</div>
+      <div class="list">${p.units.filter((u) => u.quiz).map((u) => `<button class="item" data-act="learn.open" data-p="${p.id}" data-u="${u.id}" data-view="history"><div class="grow"><div class="title ellipsis">${esc(u.title)}</div><div class="sub">${t('learn.lastScore', { s: u.quiz.last, b: u.quiz.best, n: u.quiz.n })}</div></div><b style="color:${u.quiz.best >= 80 ? 'var(--green)' : u.quiz.best >= 60 ? 'var(--primary-ink)' : 'var(--red)'}">${u.quiz.best}%</b></button>`).join('')}</div></div>` : ''}
     <div class="card" style="margin-bottom:14px"><div class="card-title">🗓️ ${t('study.step4')}</div>
       ${tg && p.units.length ? `<div class="small muted" style="margin-bottom:8px">${t('study.capLine', { need: fmtDuration(leftMin), free: fmtDuration(cap) })}${leftMin > cap ? ` <b style="color:var(--red)">${t('study.capShort')}</b>` : ''}</div>` : ''}
       <button class="btn block primary" data-act="study.build" data-c="${c.id}" ${tg && p.units.length ? '' : 'disabled'}>${p.sessions.length ? '🔄 ' + t('study.rebuild') : '✨ ' + t('study.build')}</button>

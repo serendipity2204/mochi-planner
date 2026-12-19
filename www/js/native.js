@@ -154,6 +154,17 @@ export async function saveFile(filename, blob) {
   return url;
 }
 
+/** Save an image into the phone's Gallery (Android app); on the web it downloads the file. Returns true when saved. */
+export async function saveImageToGallery(filename, blob) {
+  const W = plug('MochiWidgets');
+  if (W?.saveImage) {
+    const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+    try { await W.saveImage({ data: b64, name: filename, mime: blob.type || 'image/png' }); return 'gallery'; } catch (e) { console.warn('saveImage', e); }
+  }
+  await saveFile(filename, blob);
+  return 'file';
+}
+
 export function openExternal(url) {
   // In the Android WebView, navigating to an external URL is handed to the system (browser / mail app)
   if (isNative()) { window.location.href = url; return; }

@@ -1,6 +1,6 @@
 // Learn a unit: AI tutor (English + 中文) on one side, a handwriting notebook on the other, then a quiz.
 import { store, commit, putFile, getFile, delFile } from '../store.js';
-import { t, fmtTime } from '../i18n.js';
+import { t, fmtTime, fmtDateTime } from '../i18n.js';
 import { esc, pad, uid, dkey } from '../utils.js';
 import { on, go, rerender, closeSheet, toast, celebrate, tap, $ } from '../ui.js';
 import { fetchFile } from '../filesync.js';
@@ -14,7 +14,7 @@ import { rateSheet } from './study.js';
 
 const S = () => store.state;
 // page state (kept while the page is open, so a re-render never loses ink or the quiz)
-const L = { key: '', lesson: null, loading: false, err: '', tab: 'lesson', quiz: null, nb: null, nbDirty: false, ink: null, asking: false };
+const L = { key: '', lesson: null, loading: false, err: '', tab: 'lesson', quiz: null, history: false, nb: null, nbDirty: false, ink: null, asking: false };
 
 const find = (params) => {
   const p = study().plans.find((x) => x.id === params.p);
@@ -76,7 +76,8 @@ export function render(params = {}) {
   const { p, u, c } = find(params);
   if (!u) return `<div class="page"><div class="topbar"><button class="back" data-act="nav" data-to="study">‹</button><h1>${t('learn.title')}</h1></div><div class="card center">${t('learn.missing')}</div></div>`;
   const key = `${p.id}/${u.id}`;
-  if (L.key !== key) Object.assign(L, { key, lesson: null, loading: false, err: '', tab: 'lesson', quiz: null, nb: null, nbDirty: false, asking: false });
+  if (L.key !== key) Object.assign(L, { key, lesson: null, loading: false, err: '', tab: 'lesson', quiz: null, history: false, nb: null, nbDirty: false, asking: false });
+  if (params.view === 'history') { L.history = true; L.quiz = null; L.tab = 'quiz'; delete params.view; } // opened from "quiz review": show the saved quizzes
   return `<div class="page learn-page" id="learn-root" data-tab="${L.tab}">
     <div class="topbar"><button class="back" data-act="learn.back" data-c="${p.courseId}" aria-label="${t('common.back')}">‹</button>
       <h1 class="ellipsis" style="font-size:1.1rem">${esc(u.title)}<div class="tiny muted" style="font-weight:600">${esc(c ? c.name || c.code : '')}</div></h1>
@@ -101,7 +102,7 @@ export function mount(root, params = {}) {
   const box = root.querySelector('#learn-ink');
   const startInk = () => {
     L.ink?.destroy();
-    L.ink = mountInk(box, L.nb, { onChange: () => { L.nbDirty = true; inkSaveSoon(u); }, onExport: () => exportToNotes(params) });
+    L.ink = mountInk(box, L.nb, { name: u.title, onChange: () => { L.nbDirty = true; inkSaveSoon(u); }, onExport: () => exportToNotes(params) });
   };
   if (L.nb) startInk();
   else {
@@ -138,6 +139,7 @@ function paintLeft(params) {
   const { p, u } = find(params);
   if (!u) return;
   if (L.quiz) { el.innerHTML = quizHTML(params); return; }
+  if (L.history && L.lesson) { el.innerHTML = historyHTML(); return; }
   const langBar = `<div class="row learn-langbar"><div class="seg grow">${['both', 'zh', 'en'].map((k) => `<button class="${lang() === k ? 'on' : ''}" data-act="learn.lang" data-l="${k}">${t('learn.lang.' + k)}</button>`).join('')}</div>${L.lesson ? `<button class="icon-btn" data-act="learn.regen" aria-label="${t('learn.regen')}" title="${t('learn.regen')}">🔄</button>` : ''}</div>`;
   if (L.loading) { el.innerHTML = `${langBar}<div class="center" style="padding:40px 10px"><div class="spinner" style="margin:0 auto 14px"></div><div class="bold">${t('learn.loading')}</div><div class="small muted" style="margin-top:6px">${t(p.files.length ? 'learn.loadingFiles' : 'learn.loadingSub')}</div></div>`; return; }
   if (!L.lesson) {
@@ -155,7 +157,8 @@ function paintLeft(params) {
       ${L.asking ? `<div class="small muted"><span class="spinner sm"></span> ${t('learn.thinking')}</div>` : ''}
       <form class="row" id="learn-ask" style="margin-top:8px"><input class="input grow" name="q" placeholder="${esc(t('learn.askPh'))}" ${L.asking ? 'disabled' : ''}><button class="btn primary" ${L.asking ? 'disabled' : ''}>${t('learn.ask')}</button></form></article>
     <div class="card center" style="margin:14px 0 30px"><div class="bold">${t('learn.quizReady')}</div>${u.quiz ? `<div class="small muted">${t('learn.lastScore', { s: u.quiz.last, b: u.quiz.best, n: u.quiz.n })}</div>` : ''}
-      <button class="btn primary block" style="margin-top:10px" data-act="learn.quiz">📝 ${t('learn.startQuiz')}</button></div>`;
+      <button class="btn primary block" style="margin-top:10px" data-act="learn.quiz">📝 ${t('learn.startQuiz')}</button>
+      ${ls.attempts?.length ? `<button class="btn block" style="margin-top:8px" data-act="learn.history">📚 ${t('learn.history', { n: ls.attempts.length })}</button>` : ''}</div>`;
   el.querySelector('#learn-ask')?.addEventListener('submit', (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) ask(params, q); });
 }
 
@@ -195,6 +198,20 @@ function startQuiz(params, qs) {
   paintLeft(params);
   document.getElementById('learn-left')?.scrollTo?.(0, 0);
 }
+function historyHTML() {
+  const list = L.lesson.attempts || [];
+  return `<div class="row" style="margin-bottom:10px"><button class="btn sm ghost" data-act="learn.backLesson">‹ ${t('learn.tab.lesson')}</button><div class="grow center bold">📚 ${t('learn.historyTitle')}</div></div>
+    ${list.length ? `<div class="list">${list.map((a) => `<button class="item" data-act="learn.review" data-id="${a.id}"><div class="grow"><div class="title">${a.right} / ${a.n} · ${a.score}%</div><div class="sub">${esc(fmtDateTime(a.at))}${a.n - a.right ? ' · ' + t('learn.wrongN', { n: a.n - a.right }) : ' · 💯'}</div></div><span class="chev"></span></button>`).join('')}</div>` : `<div class="empty-mini">${t('learn.noHistory')}</div>`}
+    <div class="col" style="gap:8px;margin:14px 0 30px">
+      ${wrongBank().length ? `<button class="btn primary block" data-act="learn.practiceWrong">🎯 ${t('learn.practiceAllWrong', { n: wrongBank().length })}</button>` : ''}
+      <button class="btn block" data-act="learn.quiz">📝 ${t('learn.startQuiz')}</button></div>`;
+}
+/** Every question the student has got wrong in this unit (latest attempt per question wins). */
+function wrongBank() {
+  const seen = new Map();
+  for (const a of [...(L.lesson?.attempts || [])].reverse()) a.qs.forEach((q, i) => seen.set(q.q?.en || JSON.stringify(q.q), { q, ok: a.picked[i] === q.answer }));
+  return [...seen.values()].filter((x) => !x.ok).map((x) => x.q);
+}
 function quizHTML(params) {
   const { u } = find(params);
   const Q = L.quiz;
@@ -203,14 +220,17 @@ function quizHTML(params) {
     const right = Q.picked.filter((x, i) => x === Q.qs[i].answer).length, n = Q.qs.length;
     const pct = Math.round(right / n * 100);
     const wrong = Q.qs.map((q, i) => ({ q, i })).filter(({ q, i }) => Q.picked[i] !== q.answer);
+    const shown = Q.review ? Q.qs.map((q, i) => ({ q, i })) : wrong;
     return `<div class="card center"><div style="font-size:2.6rem">${pct >= 80 ? '🏆' : pct >= 60 ? '🎉' : '💪'}</div>
         <div class="bold" style="font-size:1.6rem">${right} / ${n}</div><div class="small muted">${t(pct >= 80 ? 'learn.great' : pct >= 60 ? 'learn.good' : 'learn.tryAgain')}</div>
-        ${Q.coins ? `<div class="badge" style="margin-top:8px">+${Q.coins} 🪙</div>` : ''}</div>
-      ${wrong.length ? `<div class="small bold muted" style="margin:14px 2px 6px">${t('learn.review')}</div>${wrong.map(({ q, i }) => `<div class="lz-sec"><div class="bold">${esc(biText(q.q))}</div>
-        <div class="small" style="color:var(--red);margin-top:6px">✗ ${esc(biText(q.options[Q.picked[i]] || { en: '-', zh: '-' }))}</div>
-        <div class="small" style="color:var(--green)">✓ ${esc(biText(q.options[q.answer]))}</div>${bi(q.why, 'small')}</div>`).join('')}` : ''}
+        ${Q.coins && !Q.review ? `<div class="badge" style="margin-top:8px">+${Q.coins} 🪙</div>` : ''}${Q.review && Q.at ? `<div class="tiny muted" style="margin-top:6px">${esc(fmtDateTime(Q.at))}</div>` : ''}</div>
+      ${shown.length ? `<div class="small bold muted" style="margin:14px 2px 6px">${t(Q.review ? 'learn.allQuestions' : 'learn.review')}</div>${shown.map(({ q, i }) => `<div class="lz-sec"><div class="bold">${i + 1}. ${esc(biText(q.q))}</div>
+        ${Q.picked[i] === q.answer ? `<div class="small" style="color:var(--green);margin-top:6px">✓ ${esc(biText(q.options[q.answer]))}</div>` : `<div class="small" style="color:var(--red);margin-top:6px">✗ ${esc(biText(q.options[Q.picked[i]] || { en: '-', zh: '-' }))}</div>
+        <div class="small" style="color:var(--green)">✓ ${esc(biText(q.options[q.answer]))}</div>`}${bi(q.why, 'small')}</div>`).join('')}` : ''}
       <div class="col" style="gap:8px;margin:14px 0 30px">
-        ${!u.done ? `<button class="btn primary block" data-act="learn.finish">✅ ${t('learn.finishUnit')}</button>` : ''}
+        ${wrong.length ? `<button class="btn block" data-act="learn.retryWrong">🎯 ${t('learn.retryWrong', { n: wrong.length })}</button>` : ''}
+        ${!u.done && !Q.review ? `<button class="btn primary block" data-act="learn.finish">✅ ${t('learn.finishUnit')}</button>` : ''}
+        ${!Q.review ? `<button class="btn block ghost" data-act="learn.reviewAll">📋 ${t('learn.seeAll')}</button>` : `<button class="btn block ghost" data-act="learn.history">📚 ${t('learn.historyTitle')}</button>`}
         <button class="btn block" data-act="learn.newQuiz">🔁 ${t('learn.newQuiz')}</button>
         <button class="btn block ghost" data-act="learn.backLesson">📖 ${t('learn.backLesson')}</button></div>`;
   }
@@ -234,7 +254,12 @@ function finishQuiz(params) {
   Q.coins = 0;
   if (!u.quizCoined) { u.quizCoined = true; Q.coins = right; S().rewards.coins = (S().rewards.coins || 0) + right; }
   Q.done = true;
-  commit('study');
+  // keep the attempt (questions, answers, explanations) for later review
+  if (L.lesson) {
+    (L.lesson.attempts ||= []).unshift({ id: uid(), at: Date.now(), score: pct, right, n, qs: Q.qs, picked: Q.picked });
+    L.lesson.attempts = L.lesson.attempts.slice(0, 30);
+    saveLesson(u);
+  } else commit('study');
   if (pct >= 80) celebrate();
 }
 
@@ -264,16 +289,21 @@ async function exportToNotes(params) {
 }
 
 on({
-  'learn.open': (el) => { closeSheet(); go('learn', { p: el.dataset.p, u: el.dataset.u, ...(el.dataset.s ? { s: el.dataset.s } : {}) }); },
+  'learn.open': (el) => { closeSheet(); go('learn', { p: el.dataset.p, u: el.dataset.u, ...(el.dataset.s ? { s: el.dataset.s } : {}), ...(el.dataset.view ? { view: el.dataset.view } : {}) }); },
   'learn.back': (el) => go('studyplan', { course: el.dataset.c }),
-  'learn.tab': (el) => { setTab(el.dataset.tab); if (el.dataset.tab === 'quiz' && !L.quiz && L.lesson) startQuiz(currentParams(), L.lesson.quiz); else if (el.dataset.tab === 'quiz' && !L.lesson) { setTab('lesson'); toast(t('learn.quizNeedLesson')); } },
+  'learn.tab': (el) => { setTab(el.dataset.tab); if (el.dataset.tab === 'quiz' && !L.quiz && L.lesson) { if (L.lesson.attempts?.length) { L.history = true; paintLeft(currentParams()); } else startQuiz(currentParams(), L.lesson.quiz); } else if (el.dataset.tab === 'quiz' && !L.lesson) { setTab('lesson'); toast(t('learn.quizNeedLesson')); } },
   'learn.lang': (el) => { prefs().learnLang = el.dataset.l; commit('study'); paintLeft(currentParams()); },
   'learn.gen': () => generate(currentParams()),
   'learn.regen': () => generate(currentParams(), true),
   'learn.quiz': () => startQuiz(currentParams(), L.lesson?.quiz),
   'learn.pick': (el) => { const Q = L.quiz; if (!Q || Q.picked[Q.i] !== undefined) return; Q.picked[Q.i] = Number(el.dataset.k); tap(); paintLeft(currentParams()); },
   'learn.next': () => { const Q = L.quiz; if (Q.i + 1 < Q.qs.length) Q.i++; else finishQuiz(currentParams()); paintLeft(currentParams()); document.getElementById('learn-left')?.scrollTo?.(0, 0); window.scrollTo(0, 0); },
-  'learn.backLesson': () => { L.quiz = null; setTab('lesson'); paintLeft(currentParams()); },
+  'learn.backLesson': () => { L.quiz = null; L.history = false; setTab('lesson'); paintLeft(currentParams()); },
+  'learn.history': () => { L.quiz = null; L.history = true; paintLeft(currentParams()); document.getElementById('learn-left')?.scrollTo?.(0, 0); },
+  'learn.review': (el) => { const a = L.lesson?.attempts?.find((x) => x.id === el.dataset.id); if (!a) return; L.quiz = { qs: a.qs, picked: a.picked, i: 0, done: true, review: true, at: a.at }; paintLeft(currentParams()); document.getElementById('learn-left')?.scrollTo?.(0, 0); },
+  'learn.reviewAll': () => { if (L.quiz) { L.quiz.review = true; paintLeft(currentParams()); } },
+  'learn.retryWrong': () => { const Q = L.quiz; if (!Q) return; startQuiz(currentParams(), Q.qs.filter((q, i) => Q.picked[i] !== q.answer)); },
+  'learn.practiceWrong': () => startQuiz(currentParams(), wrongBank()),
   'learn.newQuiz': async () => {
     const params = currentParams(); const { u, c } = find(params);
     const avoid = [...(L.lesson?.quiz || []), ...(L.quiz?.qs || [])].map((q) => q.q?.en).filter(Boolean).join('\n');

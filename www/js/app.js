@@ -57,6 +57,7 @@ const stack = [];
 let main, nav;
 
 function renderNav() {
+  document.body.classList.toggle('immersive', route.name === 'learn'); // the learn page uses the whole screen
   const active = TABS.some(([n]) => n === route.name) ? route.name : ({ stats: 'me', notes: 'me', settings: 'me', help: 'me', about: 'me', friends: 'me', chat: 'me', gpa: 'me', pighome: 'me', pigroom: 'me', study: 'me', studyplan: 'me', learn: 'me', shop: 'me', search: 'home' }[route.name] || 'home');
   nav.innerHTML = `<div class="nav-brand">${pigSVG({ size: 34, acc: store.state.settings.pig.acc, expr: 'happy' })}${esc(t('app.name'))}</div>` + TABS.map(([n, ic, sideOnly]) => n === 'plus'
     ? `<button class="nav-plus" data-act="quick" data-label="${esc(t('quick.title'))}" aria-label="${esc(t('quick.title'))}">＋</button>`
