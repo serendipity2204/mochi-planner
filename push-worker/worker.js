@@ -179,7 +179,8 @@ async function callGemini(env, body) {
 }
 async function overLimit(env, uid) {
   if (!env.REMINDERS) return false;
-  const key = `ai:${uid}:${new Date().toISOString().slice(0, 10)}`;
+  // the daily count resets at midnight Malaysia time (UTC+8)
+  const key = `ai:${uid}:${new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)}`;
   const n = Number(await env.REMINDERS.get(key)) || 0;
   if (n >= AI_DAILY_LIMIT) return true;
   await env.REMINDERS.put(key, String(n + 1), { expirationTtl: 2 * 86400 });
