@@ -27,7 +27,7 @@ const dyn = {
   'acc.': ['none','bow','flower','glasses','scarf','headphones','partyhat','crown','gradcap'], 'expr.': ['happy','smile','wink','love','star','cool'],
   'cloud.state.': ['signedOut','loading','syncing','synced','error','offline'], 'cloud.': ['login','register'],
   'err.': ['friendBadCode','friendSelf','friendAlready','friendPending','fbInvalidEmail','fbWrongLogin','fbEmailInUse','fbWeakPassword','fbTooMany','offline','fbRecentLogin','cancelled','fbPopupBlocked','fbCredInUse','fbAlreadyLinked','fbProviderOff','fbDomain','fbUserMismatch','fbRules','fbGoogleConfig','fbGeneric','fbTooLarge','fbNotSignedIn','speechUnavailable','micDenied','speechFailed','ocrLoad','offlineOCR','ocrFailed','invalidBackup','notFound','saveFailed','generic','aiNeedLogin','aiNotSetup','aiNoFiles','aiTooBig','aiTimeout','aiLimit','aiFailed'],
-  'study.err.': ['noTarget','tooLate'],
+  'study.err.': ['noTarget','tooLate'], 'learn.tab.': ['lesson','notes','quiz'], 'learn.lang.': ['both','zh','en'],
 };
 for (const [p, list] of Object.entries(dyn)) list.forEach((x) => used.add(p + x));
 for (const g of ['schedule','ocr','voice','asg','exam','focus','backup','lang']) { used.add(`guide.${g}.q`); used.add(`guide.${g}.a`); }

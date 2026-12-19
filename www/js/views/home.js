@@ -83,7 +83,7 @@ const SECTIONS = {
     const left = list.filter((x) => !x.s.done).length;
     return `<div class="card"><div class="card-title"><span class="grow">📖 ${t('study.today')}</span><button class="link" data-act="nav" data-to="study">${t('common.viewAll')}</button></div>
       <div class="list">${list.map(({ s, p, u }) => { const c = S().courses.find((x) => x.id === p.courseId); const title = (s.kind === 'review' ? t('study.review') : u?.title || t('study.unit')) + (s.parts > 1 ? ` (${s.part}/${s.parts})` : '');
-        return `<div class="item ${s.done ? 'done' : ''}"><button class="check round ${s.done ? 'on' : ''}" data-act="study.sess" data-p="${p.id}" data-s="${s.id}">✓</button><div class="grow"><div class="title ellipsis">${esc(title)}</div><div class="sub ellipsis">${fmtTime(s.start)}–${fmtTime(s.end)} · ${esc(c ? c.name || c.code : '')}</div></div>${s.done ? '' : `<button class="btn sm" data-act="study.focus" data-p="${p.id}" data-s="${s.id}">▶</button>`}</div>`; }).join('')}</div>
+        return `<div class="item ${s.done ? 'done' : ''}"><button class="check round ${s.done ? 'on' : ''}" data-act="study.sess" data-p="${p.id}" data-s="${s.id}">✓</button><div class="grow"><div class="title ellipsis">${esc(title)}</div><div class="sub ellipsis">${fmtTime(s.start)}–${fmtTime(s.end)} · ${esc(c ? c.name || c.code : '')}</div></div>${s.done || !s.unitId ? '' : `<button class="btn sm" data-act="learn.open" data-p="${p.id}" data-u="${s.unitId}" data-s="${s.id}">📖</button>`}${s.done ? '' : `<button class="btn sm" data-act="study.focus" data-p="${p.id}" data-s="${s.id}">▶</button>`}</div>`; }).join('')}</div>
       ${!left ? `<div class="badge green" style="margin-top:10px">🎉 ${t('study.todayDone')}</div>` : ''}</div>`;
   },
   todos() {

@@ -29,6 +29,7 @@ import * as friendsView from './views/friends.js';
 import * as gpa from './views/gpa.js';
 import * as pighome from './views/pighome.js';
 import * as studyView from './views/study.js';
+import * as learnView from './views/learn.js';
 import * as fr from './friends.js';
 const { initFriends, setPokeHandler, onFriends } = fr;
 
@@ -44,6 +45,7 @@ const ROUTES = {
   chat: { render: friendsView.renderChat, mount: friendsView.mountChat, unmount: friendsView.unmountChat, tick: friendsView.tickChat },
   study: { render: studyView.render },
   studyplan: { render: studyView.renderPlan, mount: studyView.mountPlan, unmount: studyView.unmountPlan },
+  learn: { render: learnView.render, mount: learnView.mount, unmount: learnView.unmount, tick: learnView.tick },
   help: { render: me.renderHelp },
   about: { render: me.renderAbout },
 };
@@ -55,7 +57,7 @@ const stack = [];
 let main, nav;
 
 function renderNav() {
-  const active = TABS.some(([n]) => n === route.name) ? route.name : ({ stats: 'me', notes: 'me', settings: 'me', help: 'me', about: 'me', friends: 'me', chat: 'me', gpa: 'me', pighome: 'me', pigroom: 'me', study: 'me', studyplan: 'me', shop: 'me', search: 'home' }[route.name] || 'home');
+  const active = TABS.some(([n]) => n === route.name) ? route.name : ({ stats: 'me', notes: 'me', settings: 'me', help: 'me', about: 'me', friends: 'me', chat: 'me', gpa: 'me', pighome: 'me', pigroom: 'me', study: 'me', studyplan: 'me', learn: 'me', shop: 'me', search: 'home' }[route.name] || 'home');
   nav.innerHTML = `<div class="nav-brand">${pigSVG({ size: 34, acc: store.state.settings.pig.acc, expr: 'happy' })}${esc(t('app.name'))}</div>` + TABS.map(([n, ic, sideOnly]) => n === 'plus'
     ? `<button class="nav-plus" data-act="quick" data-label="${esc(t('quick.title'))}" aria-label="${esc(t('quick.title'))}">＋</button>`
     : `<button class="nav-item ${sideOnly ? 'side-only' : ''} ${active === n ? 'active' : ''}" data-act="tab" data-to="${n}"><span class="ni">${ic}</span><span>${t('nav.' + n)}</span></button>`).join('');
@@ -67,6 +69,7 @@ function render(scrollTop = false) {
   if (mountedView && mountedView !== view) mountedView.unmount?.();
   mountedView = view;
   if (route.name === 'chat' && !scrollTop && document.getElementById('msgs')) return; // chat updates itself
+  if (route.name === 'learn' && !scrollTop && document.getElementById('learn-root')) return; // keeps the notebook and quiz as they are
   const y = window.scrollY;
   try {
     main.innerHTML = view.render(route.params || {});

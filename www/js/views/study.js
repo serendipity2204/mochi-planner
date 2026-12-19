@@ -23,7 +23,7 @@ function sessionRow(p, s, { showCourse = false, showDate = false } = {}) {
   const past = !s.done && s.date < dkey();
   return `<div class="item ${s.done ? 'done' : ''}"><button class="check round ${s.done ? 'on' : ''}" data-act="study.sess" data-p="${p.id}" data-s="${s.id}">✓</button>
     <div class="grow"><div class="title ellipsis">${s.kind === 'review' ? '🔁 ' : ''}${esc(sessTitle(p, s))}</div><div class="sub ellipsis" ${past ? 'style="color:var(--red)"' : ''}>${esc(sub)}${past ? ' · ' + t('study.missed') : ''}</div></div>
-    ${s.done ? '' : `<button class="btn sm" data-act="study.focus" data-p="${p.id}" data-s="${s.id}" aria-label="${t('nav.focus')}">▶</button>`}</div>`;
+    ${s.done || !s.unitId ? '' : `<button class="btn sm" data-act="learn.open" data-p="${p.id}" data-u="${s.unitId}" data-s="${s.id}" aria-label="${t('learn.go')}">📖</button>`}${s.done ? '' : `<button class="btn sm" data-act="study.focus" data-p="${p.id}" data-s="${s.id}" aria-label="${t('nav.focus')}">▶</button>`}</div>`;
 }
 
 // ---------------- list of courses ----------------
@@ -97,7 +97,7 @@ export function renderPlan(params = {}) {
 
     <div class="card" style="margin-bottom:14px"><div class="card-title"><span class="grow">🧩 ${t('study.step3')}</span>${p.units.length ? `<span class="small muted">${p.units.filter((u) => u.done).length}/${p.units.length}</span>` : ''}</div>
       ${p.units.length ? `<div class="list">${p.units.map((u, i) => `<div class="item ${u.done ? 'done' : ''}"><button class="check ${u.done ? 'on' : ''}" data-act="study.unitDone" data-c="${c.id}" data-u="${u.id}">✓</button>
-        <button class="grow" style="text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0;min-width:0" data-act="study.unitEdit" data-c="${c.id}" data-u="${u.id}"><div class="title ellipsis">${i + 1}. ${esc(u.title)}</div><div class="sub ellipsis">${esc([unitNeed(p, u) !== (u.minutes || 0) ? t('study.aboutMinAdj', { t: fmtDuration(unitNeed(p, u)), e: fmtDuration(u.minutes || 0) }) : t('study.aboutMin', { t: fmtDuration(u.minutes || 0) }), u.pages ? 'p. ' + u.pages : '', (u.topics || []).join('、')].filter(Boolean).join(' · '))}</div></button></div>`).join('')}</div>` : `<div class="small muted">${t('study.noUnits')}</div>`}
+        <button class="grow" style="text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0;min-width:0" data-act="study.unitEdit" data-c="${c.id}" data-u="${u.id}"><div class="title ellipsis">${i + 1}. ${esc(u.title)}</div><div class="sub ellipsis">${u.quiz ? `📝 ${u.quiz.best}% · ` : ''}${esc([unitNeed(p, u) !== (u.minutes || 0) ? t('study.aboutMinAdj', { t: fmtDuration(unitNeed(p, u)), e: fmtDuration(u.minutes || 0) }) : t('study.aboutMin', { t: fmtDuration(u.minutes || 0) }), u.pages ? 'p. ' + u.pages : '', (u.topics || []).join('、')].filter(Boolean).join(' · '))}</div></button><button class="btn sm" data-act="learn.open" data-p="${p.id}" data-u="${u.id}">📖 ${t('learn.go')}</button></div>`).join('')}</div>` : `<div class="small muted">${t('study.noUnits')}</div>`}
       <form class="row" style="margin-top:10px" data-unitform="${c.id}"><input class="input grow" name="title" placeholder="${esc(t('study.unitPh'))}"><input class="input" name="minutes" type="number" min="10" max="600" step="5" value="60" style="width:78px" aria-label="${esc(t('study.minutes'))}"><button class="btn primary">＋</button></form>
       <div class="tiny muted" style="margin-top:4px">${t('study.unitFormHint')}</div>
     </div>

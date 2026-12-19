@@ -5,7 +5,7 @@
 // AI study plans (split a textbook into chapters) need a secret named GEMINI_KEY (free key from aistudio.google.com).
 // Optional: a variable GEMINI_MODEL to use another model (default below).
 const GEMINI_MODEL = 'gemini-4-hydrogen';
-const AI_DAILY_LIMIT = 30; // per user per day
+const AI_DAILY_LIMIT = 80; // AI requests per user per day (outline + lessons + quizzes + questions)
 const FIREBASE_PROJECT = 'mochi-planner-f9a9c';
 const VAPID_X = 'up6wfmGcoFTuvVAKiBdMECN6mY7_FLeLPjzeXm9CzBQ';
 const VAPID_Y = '3JP8nh_PgcBEMO5axM1qEPybwd8ZfCcj_CcZa3FQkd8';
@@ -177,15 +177,19 @@ async function callGemini(env, body) {
   });
   return { status: r.status, data: await r.json().catch(() => ({})) };
 }
+async function overLimit(env, uid) {
+  if (!env.REMINDERS) return false;
+  const key = `ai:${uid}:${new Date().toISOString().slice(0, 10)}`;
+  const n = Number(await env.REMINDERS.get(key)) || 0;
+  if (n >= AI_DAILY_LIMIT) return true;
+  await env.REMINDERS.put(key, String(n + 1), { expirationTtl: 2 * 86400 });
+  return false;
+}
+const cleanFiles = (d) => (Array.isArray(d.files) ? d.files : []).slice(0, 20)
+  .filter((f) => f && typeof f.data === 'string' && /^(application\/pdf|image\/(png|jpeg|webp|heic|heif)|text\/(plain|markdown))$/.test(f.mime));
 async function aiOutline(env, uid, d) {
-  if (env.REMINDERS) {
-    const key = `ai:${uid}:${new Date().toISOString().slice(0, 10)}`;
-    const n = Number(await env.REMINDERS.get(key)) || 0;
-    if (n >= AI_DAILY_LIMIT) return json({ error: 'daily limit reached' }, 429);
-    await env.REMINDERS.put(key, String(n + 1), { expirationTtl: 2 * 86400 });
-  }
-  const files = (Array.isArray(d.files) ? d.files : []).slice(0, 20)
-    .filter((f) => f && typeof f.data === 'string' && /^(application\/pdf|image\/(png|jpeg|webp|heic|heif)|text\/(plain|markdown))$/.test(f.mime));
+  if (await overLimit(env, uid)) return json({ error: 'daily limit reached' }, 429);
+  const files = cleanFiles(d);
   if (!files.length) return json({ error: 'no readable files' }, 400);
   if (files.reduce((n, f) => n + f.data.length, 0) > 20e6) return json({ error: 'files too large' }, 413);
   const parts = [...files.map((f) => ({ inlineData: { mimeType: f.mime, data: f.data } })), { text: outlinePrompt(d.course, d.lang, d.hint) }];
@@ -205,6 +209,79 @@ async function aiOutline(env, uid, d) {
   return json({ ok: true, title: String(out.title || '').slice(0, 120), units });
 }
 
+// ---------- AI tutor: bilingual lesson, quiz, questions ----------
+const BI = { type: 'OBJECT', properties: { en: { type: 'STRING' }, zh: { type: 'STRING' } }, required: ['en', 'zh'] };
+const QUIZ_ITEM = {
+  type: 'OBJECT',
+  properties: { q: BI, options: { type: 'ARRAY', items: BI }, answer: { type: 'INTEGER' }, why: BI },
+  required: ['q', 'options', 'answer', 'why'],
+};
+const LESSON_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    sections: { type: 'ARRAY', items: { type: 'OBJECT', properties: { title: BI, body: BI }, required: ['title', 'body'] } },
+    keyPoints: { type: 'ARRAY', items: BI },
+    quiz: { type: 'ARRAY', items: QUIZ_ITEM },
+  },
+  required: ['sections', 'keyPoints', 'quiz'],
+};
+const QUIZ_SCHEMA = { type: 'OBJECT', properties: { quiz: { type: 'ARRAY', items: QUIZ_ITEM } }, required: ['quiz'] };
+const STYLE = [
+  'Write every text twice: "en" in clear simple English and "zh" in natural Simplified Chinese (a faithful translation; keep key technical terms in English in brackets the first time, e.g. 焓 (enthalpy)).',
+  'Formatting inside the text: use "- " at the start of a line for bullet points, **bold** for key terms, blank lines between paragraphs.',
+  'Write formulas with Unicode characters (ΔH, ∑, √, ², ₂, →, ≈, ×, ÷, ∂), never LaTeX.',
+];
+function unitLine(d) {
+  const u = d.unit || {};
+  return `Course: ${String(d.course || '').slice(0, 120)}. Unit: ${String(u.title || '').slice(0, 160)}${u.pages ? ` (pages ${String(u.pages).slice(0, 30)})` : ''}${Array.isArray(u.topics) && u.topics.length ? `. Key topics: ${u.topics.slice(0, 8).join(', ').slice(0, 300)}` : ''}.`;
+}
+async function aiLearn(env, uid, d) {
+  if (await overLimit(env, uid)) return json({ error: 'daily limit reached' }, 429);
+  const mode = ['lesson', 'quiz', 'ask'].includes(d.mode) ? d.mode : 'lesson';
+  const files = cleanFiles(d);
+  if (files.reduce((n, f) => n + f.data.length, 0) > 20e6) return json({ error: 'files too large' }, 413);
+  const ctx = String(d.context || '').slice(0, 12000);
+  let prompt, schema, maxOut = 8000;
+  if (mode === 'lesson') {
+    prompt = [
+      'You are a friendly, patient university tutor. Teach this unit to a student who is meeting it for the first time.',
+      unitLine(d),
+      files.length ? 'Use the attached course material as the main source and focus on the part that matches this unit (its pages / title). Follow the material\'s notation.' : 'No material is attached: teach it from standard knowledge of this subject at university level.',
+      'Make 4 to 8 sections that build up step by step: start with the big idea and why it matters, then each concept with a short intuitive explanation, a small example, and for calculations a fully worked example with every step. Add a short "common mistakes" section near the end.',
+      'keyPoints: 4 to 8 one-sentence takeaways.',
+      'quiz: 6 multiple-choice questions on this unit, each with exactly 4 options, one correct; "answer" is the index 0-3 of the correct option; mix understanding and (if the subject has them) calculation questions; "why" explains the correct answer briefly. Vary the position of the correct answer.',
+      ...STYLE,
+    ].join('\n');
+    schema = LESSON_SCHEMA; maxOut = 24000;
+  } else if (mode === 'quiz') {
+    prompt = [
+      'You are a university tutor writing a short practice quiz.',
+      unitLine(d),
+      ctx ? `What the student studied:\n${ctx}` : '',
+      d.avoid ? `Do not repeat these earlier questions:\n${String(d.avoid).slice(0, 3000)}` : '',
+      `Write ${Math.max(3, Math.min(10, Number(d.n) || 6))} NEW multiple-choice questions with exactly 4 options and one correct answer ("answer" = index 0-3), mixing understanding and calculation where relevant; "why" explains briefly. Vary the position of the correct answer.`,
+      ...STYLE,
+    ].filter(Boolean).join('\n');
+    schema = QUIZ_SCHEMA;
+  } else {
+    prompt = [
+      'You are a friendly university tutor answering a student\'s question about the unit they are studying. Answer clearly and briefly (under 200 words per language), with a small example if it helps. If the question is unrelated to studying, gently bring it back to the unit.',
+      unitLine(d),
+      ctx ? `The lesson they are reading:\n${ctx}` : '',
+      `Question: ${String(d.question || '').slice(0, 1000)}`,
+      ...STYLE,
+    ].filter(Boolean).join('\n');
+    schema = BI;
+  }
+  const parts = [...files.map((f) => ({ inlineData: { mimeType: f.mime, data: f.data } })), { text: prompt }];
+  const body = { contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, maxOutputTokens: maxOut, thinkingConfig: { thinkingLevel: 'low' } } };
+  let res = await callGemini(env, body);
+  if (res.status === 400) { delete body.generationConfig.thinkingConfig; res = await callGemini(env, body); }
+  if (res.status !== 200) return json({ error: res.data?.error?.message || 'gemini error ' + res.status }, res.status === 429 ? 429 : 502);
+  const text = (res.data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  try { return json({ ok: true, mode, data: JSON.parse(text) }); } catch { return json({ error: 'bad ai answer' }, 502); }
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runDue(env, event.scheduledTime || Date.now()));
@@ -213,7 +290,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url);
     if (req.method === 'GET') return json({ ok: true, app: 'mochi-push', ready: !!env.VAPID_PRIVATE, reminders: !!env.REMINDERS, ai: !!env.GEMINI_KEY, publicKey: VAPID_PUBLIC });
-    if (req.method !== 'POST' || !['/send', '/schedule', '/ai/outline'].includes(url.pathname)) return json({ error: 'not found' }, 404);
+    if (req.method !== 'POST' || !['/send', '/schedule', '/ai/outline', '/ai/learn'].includes(url.pathname)) return json({ error: 'not found' }, 404);
     let from;
     try { from = await verifyIdToken((req.headers.get('Authorization') || '').replace(/^Bearer /, '')); }
     catch (e) { return json({ error: 'unauthorized' }, 401); }
@@ -222,6 +299,10 @@ export default {
     if (url.pathname === '/ai/outline') {
       if (!env.GEMINI_KEY) return json({ error: 'GEMINI_KEY secret is missing' }, 501);
       try { return await aiOutline(env, from, d); } catch (e) { return json({ error: String(e.message || e) }, 500); }
+    }
+    if (url.pathname === '/ai/learn') {
+      if (!env.GEMINI_KEY) return json({ error: 'GEMINI_KEY secret is missing' }, 501);
+      try { return await aiLearn(env, from, d); } catch (e) { return json({ error: String(e.message || e) }, 500); }
     }
     if (!env.VAPID_PRIVATE) return json({ error: 'VAPID_PRIVATE secret is missing' }, 500);
     if (url.pathname === '/schedule') {
