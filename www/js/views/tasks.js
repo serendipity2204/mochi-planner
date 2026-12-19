@@ -17,7 +17,7 @@ const st = { tab: 'asg', filter: 'active', course: '', showDone: false };
 const statusLabel = (s) => t('status.' + s);
 
 export function render(params = {}) {
-  if (params.tab) st.tab = params.tab;
+  if (params.tab) { st.tab = params.tab; delete params.tab; } // use once, then the tabs work normally
   const tabs = ['asg', 'exam', 'todo'];
   const addAct = { asg: 'asg.add', exam: 'exam.add', todo: 'todo.add' }[st.tab];
   const voiceAct = { asg: 'asg.voice', exam: 'exam.voice', todo: 'todo.voice' }[st.tab];

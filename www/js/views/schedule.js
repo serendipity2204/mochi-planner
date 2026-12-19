@@ -32,8 +32,9 @@ function nextColor(key) {
 const dayOrder = () => { const s = S().settings.cal.weekStart; return [0, 1, 2, 3, 4, 5, 6].map((i) => (i + s) % 7); };
 
 export function render(params = {}) {
-  if (params.view) st.view = params.view;
-  if (params.date) st.date = params.date;
+  // Params (e.g. from a widget) are used once; after that the user's own taps decide the day/view
+  if (params.view) { st.view = params.view; delete params.view; }
+  if (params.date) { st.date = params.date; delete params.date; }
   if (!st.view) st.view = S().settings.cal.view || 'week';
   const d = parseDate(st.date);
   let label;

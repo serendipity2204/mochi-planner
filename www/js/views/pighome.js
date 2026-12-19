@@ -161,6 +161,7 @@ const CATS = [...ITEM_CATS, 'paper', 'floor', 'house'];
 let shopCat = 'furniture';
 export function renderShop(params = {}) {
   if (params.cat && CATS.includes(params.cat)) shopCat = params.cat;
+  delete params.cat;
   const h = H();
   let cards = '';
   if (ITEM_CATS.includes(shopCat)) {
