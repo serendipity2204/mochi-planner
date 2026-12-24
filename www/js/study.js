@@ -186,13 +186,17 @@ export const daysLeft = (p) => { const tg = targetOf(p); return tg ? daysBetween
 const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
 /** Drop unfinished sessions that overlap another one of the same plan (can happen after two devices re-plan at once). */
 export function tidy(p) {
+  // unfinished sessions whose unit was deleted (or reviews with no units left) go away
+  const before = p.sessions.length;
+  p.sessions = p.sessions.filter((s) => s.done || (s.unitId ? p.units.some((u) => u.id === s.unitId) : p.units.length > 0));
+  const orphans = before !== p.sessions.length;
   const keep = [];
   const sorted = [...p.sessions].sort((a, b) => (b.done - a.done) || a.id.localeCompare(b.id));
   for (const s of sorted) {
     const clash = keep.some((k) => k.date === s.date && toMin(s.start) < toMin(k.end) && toMin(s.end) > toMin(k.start));
     if (!clash || s.done) keep.push(s);
   }
-  const changed = keep.length !== p.sessions.length;
+  const changed = keep.length !== p.sessions.length || orphans;
   if (changed) p.sessions = keep.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   return changed;
 }
@@ -208,7 +212,7 @@ export function replanReason(p) {
     const busy = busyOn(parseDate(s.date), p).filter(([a]) => !(s.date === today && a === 0));
     if (busy.some(([a, b]) => toMin(s.start) < b && toMin(s.end) > a)) return 'clash';
   }
-  if (p.units.some((u) => unitLeft(p, u) >= 10) && !p.sessions.some((s) => !s.done && s.date >= today) && p.sessions.length) return 'more';
+  if (!p.noAutoFill && p.units.some((u) => unitLeft(p, u) >= 10) && !p.sessions.some((s) => !s.done && s.date >= today) && p.sessions.length) return 'more';
   return '';
 }
 /** Re-plan every plan that needs it. Returns the plans that changed. */

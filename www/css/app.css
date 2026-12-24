@@ -637,3 +637,4 @@ body.immersive .nav { display: none; }
 body.immersive .main { margin-left: 0 !important; padding-bottom: 16px; }
 body.immersive .learn-panel { height: calc(100dvh - 150px); }
 @media (max-width: 819px) { body.immersive .learn-panel { height: calc(100dvh - 175px); } }
+.sess-main { text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 0; min-width: 0; }

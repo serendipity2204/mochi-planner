@@ -9,7 +9,7 @@ import { thumbsHTML, hydrateThumbs, addAttachments, attachCtx } from '../attach.
 import { reschedule } from '../reminders.js';
 import { status as cloudStatus } from '../cloud.js';
 import * as timer from '../timer.js';
-import { study, prefs, planFor, ensurePlan, courseOf, unitOf, examsForCourse, targetOf, progress, unitLeft, unitNeed, paceOf, setSessionDone, studyOn, buildSchedule, capacity, daysLeft, autoReplan, rateSession } from '../study.js';
+import { tidy, study, prefs, planFor, ensurePlan, courseOf, unitOf, examsForCourse, targetOf, progress, unitLeft, unitNeed, paceOf, setSessionDone, studyOn, buildSchedule, capacity, daysLeft, autoReplan, rateSession } from '../study.js';
 import { aiOutline, readableFiles } from '../ai.js';
 
 const S = () => store.state;
@@ -22,7 +22,7 @@ function sessionRow(p, s, { showCourse = false, showDate = false } = {}) {
   const sub = [showDate ? `${fmtDate(s.date, { short: true })} ${weekdayShort(parseDate(s.date).getDay())}` : '', `${fmtTime(s.start)}–${fmtTime(s.end)}`, showCourse ? courseName(c) : ''].filter(Boolean).join(' · ');
   const past = !s.done && s.date < dkey();
   return `<div class="item ${s.done ? 'done' : ''}"><button class="check round ${s.done ? 'on' : ''}" data-act="study.sess" data-p="${p.id}" data-s="${s.id}">✓</button>
-    <div class="grow"><div class="title ellipsis">${s.kind === 'review' ? '🔁 ' : ''}${esc(sessTitle(p, s))}</div><div class="sub ellipsis" ${past ? 'style="color:var(--red)"' : ''}>${esc(sub)}${past ? ' · ' + t('study.missed') : ''}</div></div>
+    <button class="grow sess-main" data-act="study.sessMenu" data-p="${p.id}" data-s="${s.id}"><div class="title ellipsis">${s.kind === 'review' ? '🔁 ' : ''}${esc(sessTitle(p, s))}</div><div class="sub ellipsis" ${past ? 'style="color:var(--red)"' : ''}>${esc(sub)}${past ? ' · ' + t('study.missed') : ''}</div></button>
     ${s.done || !s.unitId ? '' : `<button class="btn sm" data-act="learn.open" data-p="${p.id}" data-u="${s.unitId}" data-s="${s.id}" aria-label="${t('learn.go')}">📖</button>`}${s.done ? '' : `<button class="btn sm" data-act="study.focus" data-p="${p.id}" data-s="${s.id}" aria-label="${t('nav.focus')}">▶</button>`}</div>`;
 }
 
@@ -109,6 +109,7 @@ export function renderPlan(params = {}) {
       <button class="btn block primary" data-act="study.build" data-c="${c.id}" ${tg && p.units.length ? '' : 'disabled'}>${p.sessions.length ? '🔄 ' + t('study.rebuild') : '✨ ' + t('study.build')}</button>
       <div class="tiny muted" style="margin-top:6px">${t('study.buildHint')} <button class="link" style="color:var(--primary-ink);font-weight:800" data-act="study.prefs">${t('study.prefsLink')}</button> · <button class="link" style="color:var(--primary-ink);font-weight:800" data-act="study.busy">${t('study.busyLink')}</button></div>
       ${missed ? `<div class="badge red" style="margin-top:10px">${t('study.missedN', { n: missed })}</div>` : ''}
+      ${upcoming.length || missed ? `<div class="row" style="margin-top:10px;justify-content:space-between"><span class="tiny muted">${t('study.tapToEdit')}</span><button class="btn sm ghost" style="color:var(--red)" data-act="study.clearSched" data-c="${c.id}">🗑️ ${t('study.clearSched')}</button></div>` : ''}
       ${Object.keys(byDate).length ? `<div style="margin-top:12px">${Object.entries(byDate).map(([d, list]) => `<div class="small bold muted" style="margin:10px 2px 6px">${esc(relDay(d))} · ${fmtDate(d, { short: true })} ${weekdayLong(parseDate(d).getDay())}</div><div class="list">${list.map((s) => sessionRow(p, s)).join('')}</div>`).join('')}</div>` : p.sessions.length && !upcoming.length && p.units.every((u) => u.done) ? `<div class="badge green" style="margin-top:10px">🎉 ${t('study.allDone')}</div>` : ''}
       ${doneS.length ? `<details style="margin-top:12px"><summary class="small muted bold">${t('study.doneN', { n: doneS.length })}</summary><div class="list" style="margin-top:6px">${doneS.slice().reverse().map((s) => sessionRow(p, s, { showDate: true })).join('')}</div></details>` : ''}
     </div>
@@ -228,7 +229,7 @@ function unitForm(c, u) {
   el.querySelector('[data-del]').addEventListener('click', async () => {
     if (!(await confirmDialog(t('study.unitDelMsg'), { danger: true, ok: t('common.delete') }))) return;
     p.units = p.units.filter((x) => x !== u);
-    p.sessions = p.sessions.filter((s) => s.unitId !== u.id || s.done);
+    tidy(p);
     commit('study'); reschedule(); closeSheet(); rerender();
   });
   el.querySelector('form').addEventListener('submit', (e) => {
@@ -276,6 +277,7 @@ async function build(c) {
   if (p.sessions.some((s) => !s.done) && !(await confirmDialog(t('study.rebuildMsg')))) return;
   const r = buildSchedule(p);
   if (r.error) return toast(t('study.err.' + r.error), 'err');
+  delete p.noAutoFill;
   commit('study'); reschedule(); rerender();
   if (r.unplacedMin > 0) {
     openSheet(`${sheetHead(t('study.notEnoughTitle'))}<p>${t('study.notEnoughBody', { n: r.placed, t: fmtDuration(r.unplacedMin) })}</p><ul class="small muted prose"><li>${t('study.tip1')}</li><li>${t('study.tip2')}</li><li>${t('study.tip3')}</li></ul>
@@ -355,6 +357,35 @@ on({
     commit('study'); reschedule(); closeSheet(); rerender();
     const after = p.sessions.filter((x) => !x.done).length;
     toast(el.dataset.r === 'ok' ? t('study.rateThanks') : after > before ? t('study.rateMore', { n: after - before }) : after < before ? t('study.rateLess', { n: before - after }) : t('study.rateAdjusted'));
+  },
+  'study.sessMenu': (el) => {
+    const p = study().plans.find((x) => x.id === el.dataset.p); const s = p?.sessions.find((x) => x.id === el.dataset.s); if (!s) return;
+    const sh = openSheet(`${sheetHead(sessTitle(p, s))}<form novalidate>
+      <div class="field-row">${field(t('study.sessDate'), input('date', s.date, 'type="date"'))}${field(t('study.from'), input('start', s.start, 'type="time"'))}</div>
+      ${field(t('study.minutes'), input('minutes', s.minutes, 'type="number" min="10" max="300" step="5"'))}
+      <div class="sheet-actions"><button type="button" class="btn danger" data-del="1">🗑️ ${t('study.sessDelete')}</button><button class="btn primary">${t('common.save')}</button></div></form>`);
+    sh.querySelector('[data-del]').addEventListener('click', () => {
+      p.sessions = p.sessions.filter((x) => x.id !== s.id);
+      p.noAutoFill = true; // don't immediately put a deleted session back
+      commit('study'); reschedule(); closeSheet(); rerender(); toast(t('study.sessDeleted'));
+    });
+    sh.querySelector('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = formData(e.target);
+      if (!v.date || !v.start) return;
+      const m = Math.max(10, Math.min(300, Number(v.minutes) || s.minutes));
+      const [h, mi] = v.start.split(':').map(Number), end = h * 60 + mi + m;
+      Object.assign(s, { date: v.date, start: v.start, end: `${String(Math.floor(end / 60) % 24).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`, minutes: m, moved: true });
+      p.sessions.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+      commit('study'); reschedule(); closeSheet(); rerender(); toast(t('study.sessMoved'));
+    });
+  },
+  'study.clearSched': async (el) => {
+    const p = planFor(el.dataset.c); if (!p) return;
+    if (!(await confirmDialog(t('study.clearSchedMsg'), { danger: true, ok: t('study.clearSched') }))) return;
+    p.sessions = p.sessions.filter((s) => s.done);
+    p.noAutoFill = true;
+    commit('study'); reschedule(); rerender(); toast(t('study.schedCleared'));
   },
   'study.focus': (el) => { const p = study().plans.find((x) => x.id === el.dataset.p); const s = p?.sessions.find((x) => x.id === el.dataset.s); if (s) startFocus(p, s); },
   'study.reset': async (el) => {
